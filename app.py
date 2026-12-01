@@ -26,6 +26,8 @@ STAGES = {'listen': '聽力', 'speak': '口說', 'read': '閱讀', 'write': '書
 TEACHER_CHATGPT_URL = os.environ.get('TEACHER_CHATGPT_URL', '')
 TEACHER_PROXY_TOKEN = os.environ.get('TEACHER_PROXY_TOKEN', '')
 STUDENT_SITE_URL = 'https://english-learning-production-9b1ae295.up.railway.app'
+STUDENT_SEAT_LIMIT = 12
+TEACHER_TEST_SEAT = STUDENT_SEAT_LIMIT + 1
 TIME_LIMIT_MS = 8000
 QUESTIONS_PER_STAGE = 10
 TOTAL_QUESTIONS = len(STAGES) * QUESTIONS_PER_STAGE
@@ -78,7 +80,8 @@ def response_headers(response):
 @app.get('/')
 def home():
     return render_template('index.html', words=WORDS, notes=NOTES, stages=STAGES,
-                           time_limit=TIME_LIMIT_MS, questions_per_stage=QUESTIONS_PER_STAGE)
+                           time_limit=TIME_LIMIT_MS, questions_per_stage=QUESTIONS_PER_STAGE,
+                           student_seat_limit=STUDENT_SEAT_LIMIT, teacher_test_seat=TEACHER_TEST_SEAT)
 
 
 @app.get('/robots.txt')
@@ -95,11 +98,13 @@ def vocabulary():
 def login():
     payload = request.get_json()
     seat = payload.get('seat') if isinstance(payload, dict) else None
-    if type(seat) is not int or not 1 <= seat <= 12:
+    if type(seat) is not int or not 1 <= seat <= TEACHER_TEST_SEAT:
         abort(400)
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         _, cutoff = practice_reset(connection)
+        if seat == TEACHER_TEST_SEAT:
+            cutoff = 0
         previous = connection.execute(
             'SELECT questions FROM runs WHERE seat=? AND rowid>? ORDER BY rowid DESC LIMIT 1',
             (seat, cutoff),
@@ -155,7 +160,7 @@ def answer():
         if not run:
             abort(401)
         _, cutoff = practice_reset(connection)
-        if run['rowid'] <= cutoff:
+        if run['seat'] != TEACHER_TEST_SEAT and run['rowid'] <= cutoff:
             return jsonify(error='practice_reset'), 410
         answers = json.loads(run['answers'])
         key = f'{stage}-{number}'
@@ -214,16 +219,17 @@ def teacher_records():
     require_teacher_proxy()
     seat = request.args.get('seat', type=int)
     page = min(1_000_000, max(1, request.args.get('page', default=1, type=int)))
-    clause, parameters = ('AND seat=?', (seat,)) if seat in range(1, 13) else ('', ())
+    clause, parameters = ('AND seat=?', (seat,)) if seat in range(1, STUDENT_SEAT_LIMIT + 1) else ('', ())
     with database() as connection:
         connection.execute('BEGIN')
         _, cutoff = practice_reset(connection)
         totals = {row['seat']: row['count'] for row in connection.execute(
-            'SELECT seat, count(*) AS count FROM runs WHERE rowid>? GROUP BY seat', (cutoff,)
+            'SELECT seat, count(*) AS count FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? GROUP BY seat',
+            (cutoff, STUDENT_SEAT_LIMIT),
         )}
         records = connection.execute(
-            f'SELECT * FROM runs WHERE rowid>? {clause} ORDER BY rowid DESC LIMIT 26 OFFSET ?',
-            (cutoff, *parameters, (page - 1) * 25),
+            f'SELECT * FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? {clause} ORDER BY rowid DESC LIMIT 26 OFFSET ?',
+            (cutoff, STUDENT_SEAT_LIMIT, *parameters, (page - 1) * 25),
         ).fetchall()
     rows = []
     for record in records[:25]:
@@ -254,11 +260,16 @@ def reset_teacher_records():
                 return render_template('admin.html', student_url=STUDENT_SITE_URL,
                                        reset_notice='這次重置已經處理。'), 409
             connection.execute(
-                'INSERT INTO practice_resets(through_run) SELECT COALESCE(MAX(rowid), 0) FROM runs'
+                'INSERT INTO practice_resets(through_run) '
+                'SELECT COALESCE(MAX(rowid), 0) FROM runs WHERE seat BETWEEN 1 AND ?',
+                (STUDENT_SEAT_LIMIT,),
             )
             return render_template('admin.html', student_url=STUDENT_SITE_URL,
                                    reset_notice='所有練習已重置。')
-        count = connection.execute('SELECT COUNT(*) FROM runs WHERE rowid>?', (cutoff,)).fetchone()[0]
+        count = connection.execute(
+            'SELECT COUNT(*) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ?',
+            (cutoff, STUDENT_SEAT_LIMIT),
+        ).fetchone()[0]
     return render_template('admin.html', student_url=STUDENT_SITE_URL, reset_id=reset_id,
                            reset_count=count, reset_needs_confirmation=submitting)
 

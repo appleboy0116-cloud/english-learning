@@ -28,9 +28,12 @@
         <h2>請選擇座號</h2>
         <p class="muted">選好座號就能開始練習。</p>
         <div id="seats" class="seat-grid">
-          {% for seat in range(1, 13) %}
+          {% for seat in range(1, student_seat_limit + 1) %}
           <button class="seat" type="button" value="{{ seat }}">{{ seat }}<span> 號</span></button>
           {% endfor %}
+          <button class="secondary" type="button" value="{{ teacher_test_seat }}"
+                  data-study-label="{{ teacher_test_seat }} 號｜教師測試"
+                  style="grid-column: 1 / -1">{{ teacher_test_seat }} 號｜教師測試</button>
         </div>
         <p id="sign-in-status" class="status" role="status"></p>
       </div>
