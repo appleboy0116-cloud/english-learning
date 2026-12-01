@@ -1,0 +1,366 @@
+'use strict';
+
+const byId = id => document.getElementById(id);
+const { words, stages, timeLimit, stageSize } = JSON.parse(byId('lesson').textContent);
+const stageKeys = Object.keys(stages);
+const total = stageKeys.length * stageSize;
+const nav = byId('stage-nav');
+const quiz = byId('quiz');
+const answers = new Map();
+let questions;
+let runId;
+let activeStage;
+let questionOpen = false;
+let currentAudio;
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function button(text, className, action) {
+  const node = element('button', text, className);
+  node.type = 'button';
+  node.addEventListener('click', action);
+  return node;
+}
+
+async function post(path, body) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error('連線失敗，請再試一次。');
+  return response.json();
+}
+
+function stopAudio() {
+  if (!currentAudio) return;
+  currentAudio.pause();
+  currentAudio = null;
+}
+
+function playAudio(index, done) {
+  stopAudio();
+  const audio = new Audio(`/static/audio/${index}.mp3`);
+  currentAudio = audio;
+  audio.playbackRate = Number(byId('speed').value);
+  function finish(success) {
+    if (currentAudio !== audio) return;
+    stopAudio();
+    done(success);
+  }
+  audio.onended = () => finish(true);
+  audio.onerror = () => finish(false);
+  audio.play().catch(() => finish(false));
+}
+
+function count(stage) {
+  let answered = 0;
+  for (let number = 0; number < stageSize; number += 1) {
+    if (answers.has(`${stage}-${number}`)) answered += 1;
+  }
+  return answered;
+}
+
+function updateProgress() {
+  byId('progress').value = answers.size;
+  byId('progress-label').textContent = `・已作答 ${answers.size}/${total} 題`;
+  for (const stage of stageKeys) {
+    nav.querySelector(`[data-stage="${stage}"] .stage-count`).textContent = `${count(stage)}/${stageSize}`;
+  }
+}
+
+function setQuestionOpen(value) {
+  questionOpen = value;
+  nav.querySelectorAll('button').forEach(item => { item.disabled = value; });
+}
+
+function openStage(stage) {
+  if (questionOpen) return;
+  activeStage = stage;
+  stopAudio();
+  nav.querySelectorAll('button').forEach(item => {
+    if (item.dataset.stage === stage) item.setAttribute('aria-current', 'true');
+    else item.removeAttribute('aria-current');
+  });
+  byId('vocab').hidden = stage !== 'vocab';
+  quiz.hidden = stage === 'vocab';
+  byId('study-title').textContent = stage === 'vocab' ? '單字點讀' : '聽說讀寫闖關';
+  if (stage !== 'vocab') showStage();
+  byId('study-title').focus();
+}
+
+function showStage() {
+  const stage = activeStage;
+  const completed = count(stage);
+  const heading = element('h2', stages[stage]);
+  const status = element('p', `已作答 ${completed}/${stageSize} 題`, 'muted');
+  quiz.replaceChildren(heading, status);
+  if (completed === stageSize) {
+    const correct = [...answers].filter(([key, result]) => key.startsWith(stage + '-') && result.correct).length;
+    quiz.append(element('p', `這一關答對 ${correct}/${stageSize} 題。`, 'answer-result'));
+    const next = stageKeys.find(key => count(key) < stageSize);
+    if (next) {
+      quiz.append(button(`練習${stages[next]}`, 'primary', () => openStage(next)));
+      return;
+    }
+    const score = [...answers.values()].filter(result => result.correct).length;
+    quiz.append(element('h3', '四關完成！'));
+    quiz.append(element('p', `這次答對 ${score}/${total} 題。`));
+    quiz.append(button('回座號頁', 'primary', () => location.reload()));
+    return;
+  }
+  const description = {
+    listen: '聽完英文後，選出最符合的中文意思。',
+    speak: '允許使用麥克風後，朗讀畫面上的英文。網站只儲存辨識文字與作答結果。',
+    read: '讀一個短句，選出標示單字在句中的中文意思。',
+    write: '根據中文提示，打出英文單字或片語。',
+  };
+  quiz.append(element('p', description[stage]));
+  quiz.append(element('p', `開始作答後，每題限時 ${timeLimit / 1000} 秒。`, 'muted'));
+  const start = button(completed ? '繼續練習' : '開始練習', 'primary', () => showQuestion(stage, completed));
+  quiz.append(start);
+}
+
+function showQuestion(stage, number) {
+  const question = questions[stage][number];
+  const [word, meaning, category, sentence] = words[question.i];
+  const title = element('h2', `${stages[stage]}・第 ${number + 1}/${stageSize} 題`);
+  title.tabIndex = -1;
+  const clock = element('span', `${timeLimit / 1000} 秒`, 'clock');
+  clock.setAttribute('aria-label', '作答倒數');
+  const header = element('div', '', 'quiz-heading');
+  header.append(title, clock);
+  const prompt = element('p', '', 'prompt');
+  const controls = element('div', '', 'controls');
+  const status = element('p', '', 'status');
+  status.setAttribute('role', 'status');
+  quiz.replaceChildren(header, prompt, controls, status);
+  title.focus();
+  setQuestionOpen(true);
+
+  let started = null;
+  let timer;
+  let locked = false;
+  let recognition;
+  let recognitionFailed = false;
+  const choiceButtons = [];
+  let attemptPayload;
+
+  function begin() {
+    if (started !== null || locked) return;
+    started = performance.now();
+    choiceButtons.forEach(item => { item.disabled = false; });
+    timer = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((timeLimit - (performance.now() - started)) / 1000));
+      clock.textContent = `剩餘 ${remaining} 秒`;
+      clock.classList.toggle('urgent', remaining <= 3);
+      if (remaining === 0) submit('', true);
+    }, 80);
+  }
+
+  async function save() {
+    status.textContent = '儲存作答中…';
+    try {
+      const result = await post('/answer', attemptPayload);
+      answers.set(`${stage}-${number}`, result);
+      updateProgress();
+      const feedback = result.unavailable ? '已記錄為設備跳過。'
+        : result.timeout ? `時間到。答案是 ${result.expected}`
+          : result.correct ? '答對了！' : `答案是 ${result.expected}`;
+      const resultBox = element('p', feedback, 'answer-result');
+      resultBox.setAttribute('role', 'status');
+      if (stage === 'speak' && result.value) {
+        resultBox.append(document.createElement('br'), `辨識結果 ${result.value}`);
+      }
+      const next = button(number + 1 === stageSize ? '查看本關結果' : '下一題', 'primary', () => {
+        if (number + 1 === stageSize) showStage();
+        else showQuestion(stage, number + 1);
+      });
+      quiz.replaceChildren(header, prompt, resultBox, next);
+      setQuestionOpen(false);
+      next.focus();
+    } catch (error) {
+      status.textContent = error.message;
+      const retry = button('重新儲存', 'primary', () => {
+        retry.remove();
+        save();
+      });
+      quiz.append(retry);
+      retry.focus();
+    }
+  }
+
+  function submit(value, timedOut = false, unavailable = false) {
+    if (locked || (started === null && !unavailable)) return;
+    const elapsed = started === null ? 0 : performance.now() - started;
+    locked = true;
+    clearInterval(timer);
+    if (recognition) {
+      try { recognition.abort(); } catch {}
+    }
+    stopAudio();
+    quiz.querySelectorAll('button, input').forEach(item => { item.disabled = true; });
+    attemptPayload = {
+      run_id: runId,
+      kind: stage,
+      n: number,
+      value,
+      elapsed_ms: timedOut ? timeLimit : Math.min(timeLimit, Math.floor(elapsed)),
+      timeout: timedOut,
+      unavailable,
+    };
+    save();
+  }
+
+  if (stage === 'listen' || stage === 'read') {
+    const options = element('div', '', 'options');
+    question.options.forEach(option => {
+      const choice = button(option, 'option', () => submit(option));
+      choice.disabled = true;
+      choiceButtons.push(choice);
+      options.append(choice);
+    });
+    quiz.insertBefore(options, status);
+  }
+
+  if (stage === 'listen') {
+    prompt.textContent = '聽到的英文是什麼意思？';
+    const playButton = button('播放英文', 'primary', () => {
+      status.textContent = '';
+      playButton.disabled = true;
+      playAudio(question.i, success => {
+        if (success) {
+          begin();
+        } else {
+          playButton.disabled = false;
+          status.textContent = '無法載入發音，請確認網路後再試一次。';
+        }
+      });
+    });
+    controls.append(playButton);
+  }
+
+  if (stage === 'read') {
+    const [before, emphasis, after] = sentence.split(/[<>]/);
+    prompt.lang = 'en';
+    prompt.append(before, element('strong', emphasis), after);
+    begin();
+  }
+
+  if (stage === 'write') {
+    prompt.textContent = `${meaning}（${category}）`;
+    const form = document.createElement('form');
+    form.className = 'controls';
+    const input = document.createElement('input');
+    input.lang = 'en';
+    input.autocomplete = 'off';
+    input.setAttribute('autocapitalize', 'none');
+    input.setAttribute('aria-label', '英文答案');
+    input.spellcheck = false;
+    input.maxLength = 150;
+    const send = element('button', '送出', 'primary');
+    form.append(input, send);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (input.value.trim()) submit(input.value);
+    });
+    controls.replaceWith(form);
+    begin();
+    input.focus();
+  }
+
+  if (stage === 'speak') {
+    prompt.lang = 'en';
+    prompt.append(element('strong', word));
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const demo = button('聽示範', 'secondary', () => {
+      demo.disabled = true;
+      record.disabled = true;
+      playAudio(question.i, success => {
+        demo.disabled = false;
+        record.disabled = !Recognition;
+        if (!success) status.textContent = '裝置無法播放示範語音。';
+      });
+    });
+    const skip = button('設備無法辨識，跳過', 'secondary', () => submit('', false, true));
+    const record = button('開始朗讀', 'primary', () => {
+      if (!Recognition || started !== null) return;
+      recognitionFailed = false;
+      status.textContent = '正在開啟麥克風…';
+      record.disabled = true;
+      demo.disabled = true;
+      skip.hidden = true;
+      recognition = new Recognition();
+      recognition.lang = 'en-US';
+      recognition.onstart = () => {
+        status.textContent = '現在請朗讀。';
+        begin();
+      };
+      recognition.onresult = event => submit(event.results[0][0].transcript);
+      function allowRetry() {
+        if (locked || recognitionFailed) return;
+        recognitionFailed = true;
+        clearInterval(timer);
+        started = null;
+        clock.textContent = `${timeLimit / 1000} 秒`;
+        clock.classList.remove('urgent');
+        record.disabled = false;
+        demo.disabled = false;
+        skip.hidden = false;
+        status.textContent = '沒有收到可辨識的語音。請確認麥克風權限，再試一次或跳過。';
+      }
+      recognition.onerror = allowRetry;
+      recognition.onend = allowRetry;
+      try { recognition.start(); } catch { allowRetry(); }
+    });
+    record.disabled = !Recognition;
+    skip.hidden = Boolean(Recognition);
+    if (!Recognition) status.textContent = '此瀏覽器不支援語音辨識。你可以改用支援語音辨識的瀏覽器，或將本題記為設備跳過。';
+    controls.append(demo, record, skip);
+  }
+}
+
+byId('seats').addEventListener('click', async event => {
+  const seatButton = event.target.closest('button');
+  if (!seatButton) return;
+  const buttons = byId('seats').querySelectorAll('button');
+  const status = byId('sign-in-status');
+  buttons.forEach(item => { item.disabled = true; });
+  status.textContent = '正在準備本次練習…';
+  try {
+    const run = await post('/login', { seat: Number(seatButton.value) });
+    runId = run.run_id;
+    questions = run.questions;
+    byId('seat-label').textContent = `${run.seat} 號同學`;
+    byId('sign-in').hidden = true;
+    byId('study').hidden = false;
+    updateProgress();
+    openStage('vocab');
+  } catch (error) {
+    status.textContent = error.message;
+    buttons.forEach(item => { item.disabled = false; });
+  }
+});
+
+byId('vocab').addEventListener('click', event => {
+  const word = event.target.closest('[data-audio]');
+  if (!word) return;
+  const status = byId('vocab-status');
+  status.textContent = '';
+  playAudio(word.dataset.audio, success => {
+    if (!success) status.textContent = '無法載入發音，請確認網路後再試一次。';
+  });
+});
+
+nav.addEventListener('click', event => {
+  const item = event.target.closest('[data-stage]');
+  if (item) openStage(item.dataset.stage);
+});
+
+byId('go-listen').addEventListener('click', () => openStage('listen'));
+byId('exit-study').addEventListener('click', () => location.reload());

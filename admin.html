@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>教師後台｜國一英語闖關</title>
+  <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
+    {% if rows is defined %}<form method="post" action="/logout"><button class="secondary">登出</button></form>{% endif %}
+  </header>
+  <main class="admin">
+    <h1>教師後台</h1>
+    {% if rows is not defined %}
+      <section class="panel">
+        <h2>教師登入</h2>
+        <p>請使用授權的 Google 帳號登入。</p>
+        {% if auth_error %}<p class="status" role="alert">{{ auth_error }}</p>{% endif %}
+        {% if configured %}
+        <a class="primary button-link" href="/auth/google">使用 Google 登入</a>
+        {% else %}
+        <p class="status" role="status">Google 登入尚待啟用。</p>
+        {% endif %}
+      </section>
+    {% else %}
+      <p class="muted">依座號查看練習次數與每次作答。時間為臺灣時間。</p>
+      <nav class="seat-filter" aria-label="依座號篩選">
+        <a href="/admin" {% if seat not in range(1, 13) %}aria-current="true"{% endif %}>全部</a>
+        {% for number in range(1, 13) %}
+          <a href="{{ url_for('admin', seat=number) }}" {% if seat == number %}aria-current="true"{% endif %}>{{ number }} 號 <small>{{ totals.get(number, 0) }} 次</small></a>
+        {% endfor %}
+      </nav>
+      <section class="panel">
+        <h2>練習紀錄</h2>
+        {% for row in rows %}
+        <details class="record">
+          <summary>
+            <strong>{{ row.seat }} 號</strong>
+            <span>{{ row.started }}</span>
+            <span>{{ row.answered }}/40 題</span>
+            <span>{{ '已完成' if row.finished else '未完成' }}</span>
+          </summary>
+          <p class="muted">逾時 {{ row.timeouts }} 題{% if row.finished %}・完成於 {{ row.finished }}{% endif %}</p>
+          <div class="record-grid">
+            {% for stage, title in stages.items() %}
+              <section>
+                <h3>{{ title }} <span class="muted">{{ row.scores[stage] }}/10 題正確</span></h3>
+                <ol>
+                  {% for item in row.groups[stage] %}
+                    <li>
+                      <strong>{{ '逾時' if item.timeout else '設備跳過' if item.unavailable else '正確' if item.correct else '答錯' }}</strong>
+                      {% if item.elapsed_ms is defined and item.elapsed_ms is not none %}・{{ '%.1f'|format(item.elapsed_ms / 1000) }} 秒{% endif %}
+                      <div>答案 {{ item.expected }}</div>
+                      {% if item.value %}<div class="muted">作答 {{ item.value }}</div>{% endif %}
+                    </li>
+                  {% else %}<li>尚未作答</li>{% endfor %}
+                </ol>
+              </section>
+            {% endfor %}
+          </div>
+        </details>
+        {% else %}<p class="muted">目前沒有這個篩選條件的練習紀錄。</p>{% endfor %}
+        <nav class="pagination" aria-label="紀錄頁次">
+          {% if page > 1 %}<a href="{{ url_for('admin', seat=seat, page=page-1) }}">上一頁</a>{% endif %}
+          {% if has_next %}<a href="{{ url_for('admin', seat=seat, page=page+1) }}">下一頁</a>{% endif %}
+        </nav>
+      </section>
+    {% endif %}
+  </main>
+</body>
+</html>
