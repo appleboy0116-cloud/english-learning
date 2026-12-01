@@ -1,23 +1,15 @@
-import base64
-import hashlib
 import hmac
 import json
 import os
 import random
 import secrets
 import sqlite3
-import time
 import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-import requests
-from flask import Flask, abort, jsonify, redirect, render_template, request, session
-from google.auth.exceptions import GoogleAuthError
-from google.auth.transport.requests import Request as GoogleRequest
-from google.oauth2 import id_token
+from flask import Flask, abort, jsonify, render_template, request
 
 from lesson import NOTES, WORDS
 
@@ -31,7 +23,8 @@ app.config.update(
 )
 DATABASE = os.environ.get('DB_PATH', 'learning.db')
 STAGES = {'listen': '聽力', 'speak': '口說', 'read': '閱讀', 'write': '書寫'}
-TEACHER_EMAIL = os.environ.get('TEACHER_EMAIL', '').strip().casefold()
+TEACHER_CHATGPT_URL = os.environ.get('TEACHER_CHATGPT_URL', '')
+TEACHER_PROXY_TOKEN = os.environ.get('TEACHER_PROXY_TOKEN', '')
 TIME_LIMIT_MS = 8000
 QUESTIONS_PER_STAGE = 10
 TOTAL_QUESTIONS = len(STAGES) * QUESTIONS_PER_STAGE
@@ -177,60 +170,9 @@ def answer():
     return jsonify(result)
 
 
-def google_config():
-    return tuple(os.environ.get(key) for key in (
-        'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI',
-    ))
-
-
-@app.get('/auth/google')
-def sign_in():
-    client_id, client_secret, callback = google_config()
-    if not TEACHER_EMAIL or not all((client_id, client_secret, callback)):
-        return redirect('/admin')
-    verifier = secrets.token_urlsafe(48)
-    state = secrets.token_urlsafe(32)
-    nonce = secrets.token_urlsafe(32)
-    session['google_flow'] = {'state': state, 'nonce': nonce, 'verifier': verifier, 'at': time.time()}
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
-    return redirect('https://accounts.google.com/o/oauth2/v2/auth?' + urlencode({
-        'client_id': client_id, 'redirect_uri': callback, 'response_type': 'code',
-        'scope': 'openid email', 'state': state, 'nonce': nonce,
-        'code_challenge': challenge, 'code_challenge_method': 'S256',
-        'prompt': 'select_account',
-    }))
-
-
-@app.get('/auth/google/callback')
-def sign_in_callback():
-    flow = session.pop('google_flow', None)
-    state = request.args.get('state', '')
-    code = request.args.get('code')
-    if (not flow or not code or not state.isascii()
-            or time.time() - flow['at'] > 600 or not hmac.compare_digest(state, flow['state'])):
-        return render_template('admin.html', auth_error='登入已取消或驗證逾時，請重新登入。', configured=True), 400
-    client_id, client_secret, callback = google_config()
-    try:
-        response = requests.post('https://oauth2.googleapis.com/token', data={
-            'client_id': client_id, 'client_secret': client_secret,
-            'code': code, 'grant_type': 'authorization_code', 'redirect_uri': callback,
-            'code_verifier': flow['verifier'],
-        }, timeout=10)
-        response.raise_for_status()
-        identity = id_token.verify_oauth2_token(response.json()['id_token'], GoogleRequest(), client_id)
-    except (requests.RequestException, GoogleAuthError, ValueError, KeyError):
-        return render_template('admin.html', auth_error='Google 登入失敗，請重新登入。', configured=True), 400
-
-    email = str(identity.get('email', '')).casefold()
-    nonce = identity.get('nonce')
-    if (not TEACHER_EMAIL or not isinstance(nonce, str) or not nonce.isascii()
-            or not hmac.compare_digest(nonce, flow['nonce'])
-            or identity.get('email_verified') is not True or email != TEACHER_EMAIL
-            or not identity.get('sub')):
-        return render_template('admin.html', auth_error='這個 Google 帳號沒有教師後台權限。', configured=True), 403
-
-    session['teacher'] = {'email': email, 'expires': time.time() + 8 * 60 * 60}
-    return redirect('/admin')
+@app.get('/admin')
+def admin():
+    return render_template('admin.html', chatgpt_url=TEACHER_CHATGPT_URL)
 
 
 def taipei_time(value):
@@ -241,14 +183,14 @@ def taipei_time(value):
     ).strftime('%m/%d %H:%M')
 
 
-@app.get('/admin')
-def admin():
-    teacher = session.get('teacher', {})
-    if (not TEACHER_EMAIL or teacher.get('email') != TEACHER_EMAIL
-            or teacher.get('expires', 0) <= time.time()):
-        return render_template('admin.html', configured=bool(TEACHER_EMAIL and all(google_config()))), 401
+@app.get('/internal/teacher/records')
+def teacher_records():
+    supplied = request.headers.get('Authorization', '').encode('utf-8')
+    expected = f'Bearer {TEACHER_PROXY_TOKEN}'.encode('utf-8')
+    if not TEACHER_PROXY_TOKEN or not hmac.compare_digest(supplied, expected):
+        abort(401)
     seat = request.args.get('seat', type=int)
-    page = max(1, request.args.get('page', default=1, type=int))
+    page = min(1_000_000, max(1, request.args.get('page', default=1, type=int)))
     clause, parameters = ('WHERE seat=?', (seat,)) if seat in range(1, 13) else ('', ())
     with database() as connection:
         totals = {row['seat']: row['count'] for row in connection.execute(
@@ -271,14 +213,8 @@ def admin():
             'timeouts': sum(bool(item.get('timeout')) for item in answers.values()),
         })
     return render_template('admin.html', rows=rows, stages=STAGES, totals=totals,
-                           seat=seat, page=page, has_next=len(records) > 25)
-
-
-@app.post('/logout')
-def logout():
-    session.pop('teacher', None)
-    session.pop('google_flow', None)
-    return redirect('/admin')
+                           seat=seat, page=page, has_next=len(records) > 25,
+                           student_url='https://english-learning-production-9b1ae295.up.railway.app')
 
 
 if __name__ == '__main__':

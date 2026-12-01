@@ -4,24 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>教師後台｜國一英語闖關</title>
-  <link rel="stylesheet" href="/static/site.css">
+  <link rel="stylesheet" href="{{ (student_url if rows is defined else '') ~ '/static/site.css' }}">
 </head>
 <body>
   <header class="topbar">
-    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
-    {% if rows is defined %}<form method="post" action="/logout"><button class="secondary">登出</button></form>{% endif %}
+    <a href="{{ student_url if rows is defined else '/' }}" class="brand"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
+    {% if rows is defined %}<a class="secondary button-link" href="/logout" target="_top">登出</a>{% endif %}
   </header>
   <main class="admin">
     <h1>教師後台</h1>
     {% if rows is not defined %}
       <section class="panel">
         <h2>教師登入</h2>
-        <p>請使用授權的 Google 帳號登入。</p>
-        {% if auth_error %}<p class="status" role="alert">{{ auth_error }}</p>{% endif %}
-        {% if configured %}
-        <a class="primary button-link" href="/auth/google">使用 Google 登入</a>
+        <p>請使用教師專用的 ChatGPT 帳號登入。</p>
+        {% if chatgpt_url %}
+        <a class="primary button-link" href="{{ chatgpt_url }}" target="_top">使用 ChatGPT 登入</a>
         {% else %}
-        <p class="status" role="status">Google 登入尚待啟用。</p>
+        <p class="status" role="status">ChatGPT 登入尚待啟用。</p>
         {% endif %}
       </section>
     {% else %}
