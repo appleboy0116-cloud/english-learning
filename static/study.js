@@ -33,6 +33,11 @@ async function post(path, body) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+  if (response.status === 410) {
+    const error = new Error('老師已重置練習，請重新選座號。');
+    error.practiceReset = true;
+    throw error;
+  }
   if (!response.ok) throw new Error('連線失敗，請再試一次。');
   return response.json();
 }
@@ -186,6 +191,12 @@ function showQuestion(stage, number) {
       next.focus();
     } catch (error) {
       status.textContent = error.message;
+      if (error.practiceReset) {
+        const restart = button('重新選座號', 'primary', () => window.location.reload());
+        quiz.append(restart);
+        restart.focus();
+        return;
+      }
       const retry = button('重新儲存', 'primary', () => {
         retry.remove();
         save();
