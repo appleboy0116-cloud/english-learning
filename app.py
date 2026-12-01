@@ -25,6 +25,7 @@ DATABASE = os.environ.get('DB_PATH', 'learning.db')
 STAGES = {'listen': '聽力', 'speak': '口說', 'read': '閱讀', 'write': '書寫'}
 TEACHER_CHATGPT_URL = os.environ.get('TEACHER_CHATGPT_URL', '')
 TEACHER_PROXY_TOKEN = os.environ.get('TEACHER_PROXY_TOKEN', '')
+STUDENT_SITE_URL = 'https://english-learning-production-9b1ae295.up.railway.app'
 TIME_LIMIT_MS = 8000
 QUESTIONS_PER_STAGE = 10
 TOTAL_QUESTIONS = len(STAGES) * QUESTIONS_PER_STAGE
@@ -43,10 +44,23 @@ def database():
             )
         ''')
         connection.execute('CREATE INDEX IF NOT EXISTS runs_seat ON runs (seat)')
+        connection.execute('''
+            CREATE TABLE IF NOT EXISTS practice_resets (
+                id INTEGER PRIMARY KEY,
+                through_run INTEGER NOT NULL
+            )
+        ''')
         with connection:
             yield connection
     finally:
         connection.close()
+
+
+def practice_reset(connection):
+    row = connection.execute(
+        'SELECT id, through_run FROM practice_resets ORDER BY id DESC LIMIT 1'
+    ).fetchone()
+    return (row['id'], row['through_run']) if row else (0, 0)
 
 
 @app.after_request
@@ -85,8 +99,10 @@ def login():
         abort(400)
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
+        _, cutoff = practice_reset(connection)
         previous = connection.execute(
-            'SELECT questions FROM runs WHERE seat=? ORDER BY rowid DESC LIMIT 1', (seat,)
+            'SELECT questions FROM runs WHERE seat=? AND rowid>? ORDER BY rowid DESC LIMIT 1',
+            (seat, cutoff),
         ).fetchone()
         previous_questions = json.loads(previous['questions']) if previous else {}
         questions = {}
@@ -135,9 +151,12 @@ def answer():
         abort(400)
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
-        run = connection.execute('SELECT * FROM runs WHERE id=?', (run_id,)).fetchone()
+        run = connection.execute('SELECT rowid, * FROM runs WHERE id=?', (run_id,)).fetchone()
         if not run:
             abort(401)
+        _, cutoff = practice_reset(connection)
+        if run['rowid'] <= cutoff:
+            return jsonify(error='practice_reset'), 410
         answers = json.loads(run['answers'])
         key = f'{stage}-{number}'
         if key in answers:
@@ -183,22 +202,28 @@ def taipei_time(value):
     ).strftime('%m/%d %H:%M')
 
 
-@app.get('/internal/teacher/records')
-def teacher_records():
+def require_teacher_proxy():
     supplied = request.headers.get('Authorization', '').encode('utf-8')
     expected = f'Bearer {TEACHER_PROXY_TOKEN}'.encode('utf-8')
     if not TEACHER_PROXY_TOKEN or not hmac.compare_digest(supplied, expected):
         abort(401)
+
+
+@app.get('/internal/teacher/records')
+def teacher_records():
+    require_teacher_proxy()
     seat = request.args.get('seat', type=int)
     page = min(1_000_000, max(1, request.args.get('page', default=1, type=int)))
-    clause, parameters = ('WHERE seat=?', (seat,)) if seat in range(1, 13) else ('', ())
+    clause, parameters = ('AND seat=?', (seat,)) if seat in range(1, 13) else ('', ())
     with database() as connection:
+        connection.execute('BEGIN')
+        _, cutoff = practice_reset(connection)
         totals = {row['seat']: row['count'] for row in connection.execute(
-            'SELECT seat, count(*) AS count FROM runs GROUP BY seat'
+            'SELECT seat, count(*) AS count FROM runs WHERE rowid>? GROUP BY seat', (cutoff,)
         )}
         records = connection.execute(
-            f'SELECT * FROM runs {clause} ORDER BY rowid DESC LIMIT 26 OFFSET ?',
-            (*parameters, (page - 1) * 25),
+            f'SELECT * FROM runs WHERE rowid>? {clause} ORDER BY rowid DESC LIMIT 26 OFFSET ?',
+            (cutoff, *parameters, (page - 1) * 25),
         ).fetchall()
     rows = []
     for record in records[:25]:
@@ -214,7 +239,28 @@ def teacher_records():
         })
     return render_template('admin.html', rows=rows, stages=STAGES, totals=totals,
                            seat=seat, page=page, has_next=len(records) > 25,
-                           student_url='https://english-learning-production-9b1ae295.up.railway.app')
+                           student_url=STUDENT_SITE_URL)
+
+
+@app.route('/internal/teacher/records/reset', methods=['GET', 'POST'])
+def reset_teacher_records():
+    require_teacher_proxy()
+    submitting = request.method == 'POST'
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE' if submitting else 'BEGIN')
+        reset_id, cutoff = practice_reset(connection)
+        if submitting and request.form.get('confirm') == 'yes':
+            if request.form.get('reset_id') != str(reset_id):
+                return render_template('admin.html', student_url=STUDENT_SITE_URL,
+                                       reset_notice='這次重置已經處理。'), 409
+            connection.execute(
+                'INSERT INTO practice_resets(through_run) SELECT COALESCE(MAX(rowid), 0) FROM runs'
+            )
+            return render_template('admin.html', student_url=STUDENT_SITE_URL,
+                                   reset_notice='所有練習已重置。')
+        count = connection.execute('SELECT COUNT(*) FROM runs WHERE rowid>?', (cutoff,)).fetchone()[0]
+    return render_template('admin.html', student_url=STUDENT_SITE_URL, reset_id=reset_id,
+                           reset_count=count, reset_needs_confirmation=submitting)
 
 
 if __name__ == '__main__':

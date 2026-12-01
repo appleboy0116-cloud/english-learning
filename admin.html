@@ -4,16 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>教師後台｜國一英語闖關</title>
-  <link rel="stylesheet" href="{{ (student_url if rows is defined else '') ~ '/static/site.css' }}">
+  <link rel="stylesheet" href="{{ student_url|default('') ~ '/static/site.css' }}">
 </head>
 <body>
   <header class="topbar">
-    <a href="{{ student_url if rows is defined else '/' }}" class="brand"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
-    {% if rows is defined %}<a class="secondary button-link" href="/logout" target="_top">登出</a>{% endif %}
+    <a href="{{ student_url|default('/') }}" class="brand"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
+    {% if student_url is defined %}<a class="secondary button-link" href="/logout" target="_top">登出</a>{% endif %}
   </header>
   <main class="admin">
     <h1>教師後台</h1>
-    {% if rows is not defined %}
+    {% if reset_id is defined or reset_notice is defined %}
+      <section class="panel">
+        <h2>重置所有練習</h2>
+        {% if reset_notice is defined %}
+        <p role="status">{{ reset_notice }}</p>
+        {% else %}
+        <p>重置後，1–12 號的練習紀錄和統計會從後台清空。正在作答的學生需重新選座號。舊紀錄會封存。</p>
+        <p>目前共有 {{ reset_count }} 筆練習紀錄。</p>
+        {% if reset_needs_confirmation %}<p class="status" role="alert">請勾選確認後再重置。</p>{% endif %}
+        <form method="post" action="/admin/reset">
+          <input type="hidden" name="reset_id" value="{{ reset_id }}">
+          <p><label><input type="checkbox" name="confirm" value="yes" required> 確認重置所有座號的練習</label></p>
+          <button class="primary" type="submit">確認重置</button>
+        </form>
+        {% endif %}
+        <p><a href="/admin">返回練習紀錄</a></p>
+      </section>
+    {% elif rows is not defined %}
       <section class="panel">
         <h2>教師登入</h2>
         <p>請使用教師專用的 ChatGPT 帳號登入。</p>
@@ -25,6 +42,7 @@
       </section>
     {% else %}
       <p class="muted">依座號查看練習次數與每次作答。時間為臺灣時間。</p>
+      <p><a href="/admin/reset">重置所有練習</a></p>
       <nav class="seat-filter" aria-label="依座號篩選">
         <a href="/admin" {% if seat not in range(1, 13) %}aria-current="true"{% endif %}>全部</a>
         {% for number in range(1, 13) %}
