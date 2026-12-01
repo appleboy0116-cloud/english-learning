@@ -2,14 +2,17 @@ import hmac
 import json
 import os
 import random
+import re
 import secrets
 import sqlite3
+import time
 import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Flask, abort, jsonify, render_template, request
+from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 
 from lesson import NOTES, WORDS
 
@@ -50,6 +53,12 @@ def database():
             CREATE TABLE IF NOT EXISTS practice_resets (
                 id INTEGER PRIMARY KEY,
                 through_run INTEGER NOT NULL
+            )
+        ''')
+        connection.execute('''
+            CREATE TABLE IF NOT EXISTS teacher_login_tickets (
+                nonce TEXT PRIMARY KEY,
+                expires INTEGER NOT NULL
             )
         ''')
         with connection:
@@ -196,7 +205,63 @@ def answer():
 
 @app.get('/admin')
 def admin():
-    return render_template('admin.html', chatgpt_url=TEACHER_CHATGPT_URL)
+    if not teacher_signed_in():
+        return render_template('admin.html', chatgpt_url=TEACHER_CHATGPT_URL)
+    return teacher_records()
+
+
+def teacher_signed_in():
+    return session.get('teacher_expires', 0) > time.time()
+
+
+@app.post('/auth/chatgpt/complete')
+def complete_teacher_login():
+    site = urlsplit(TEACHER_CHATGPT_URL)
+    origin = f'{site.scheme}://{site.netloc}'
+    if not TEACHER_PROXY_TOKEN or not site.netloc or request.headers.get('Origin') != origin:
+        abort(403)
+    ticket = request.form.get('ticket', '')
+    match = re.fullmatch(r'([0-9]{10})\.([0-9a-f]{32})\.([0-9a-f]{64})', ticket)
+    if not match:
+        abort(403)
+    issued, nonce, signature = match.groups()
+    now = int(time.time())
+    expiry = int(issued) + 90
+    if int(issued) > now + 10 or expiry < now:
+        return render_template('admin.html', chatgpt_url=TEACHER_CHATGPT_URL,
+                               login_notice='登入連結已過期，請重新登入。'), 401
+    signed = f'teacher-login.v1.{issued}.{nonce}'.encode()
+    expected = hmac.digest(TEACHER_PROXY_TOKEN.encode(), signed, 'sha256').hex()
+    if not hmac.compare_digest(signature, expected):
+        abort(403)
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        connection.execute('DELETE FROM teacher_login_tickets WHERE expires<?', (now,))
+        used = connection.execute(
+            'INSERT OR IGNORE INTO teacher_login_tickets(nonce, expires) VALUES (?,?)',
+            (nonce, expiry),
+        ).rowcount
+        if used != 1:
+            return render_template('admin.html', chatgpt_url=TEACHER_CHATGPT_URL,
+                                   login_notice='這個登入連結已使用，請重新登入。'), 401
+    session.clear()
+    session['teacher_expires'] = now + 8 * 60 * 60
+    session['teacher_csrf'] = secrets.token_urlsafe(32)
+    return redirect(url_for('admin'), code=303)
+
+
+def verify_teacher_form():
+    expected = session.get('teacher_csrf', '')
+    submitted = request.form.get('csrf_token', '')
+    if not expected or not hmac.compare_digest(expected.encode(), submitted.encode()):
+        abort(403)
+
+
+@app.post('/logout')
+def teacher_logout():
+    verify_teacher_form()
+    session.clear()
+    return redirect(url_for('admin'), code=303)
 
 
 def taipei_time(value):
@@ -207,19 +272,12 @@ def taipei_time(value):
     ).strftime('%m/%d %H:%M')
 
 
-def require_teacher_proxy():
-    supplied = request.headers.get('Authorization', '').encode('utf-8')
-    expected = f'Bearer {TEACHER_PROXY_TOKEN}'.encode('utf-8')
-    if not TEACHER_PROXY_TOKEN or not hmac.compare_digest(supplied, expected):
-        abort(401)
-
-
-@app.get('/internal/teacher/records')
 def teacher_records():
-    require_teacher_proxy()
     seat = request.args.get('seat', type=int)
     page = min(1_000_000, max(1, request.args.get('page', default=1, type=int)))
-    clause, parameters = ('AND seat=?', (seat,)) if seat in range(1, STUDENT_SEAT_LIMIT + 1) else ('', ())
+    if seat not in range(1, STUDENT_SEAT_LIMIT + 1):
+        seat = None
+    clause, parameters = ('AND seat=?', (seat,)) if seat is not None else ('', ())
     with database() as connection:
         connection.execute('BEGIN')
         _, cutoff = practice_reset(connection)
@@ -231,6 +289,20 @@ def teacher_records():
             f'SELECT * FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? {clause} ORDER BY rowid DESC LIMIT 26 OFFSET ?',
             (cutoff, STUDENT_SEAT_LIMIT, *parameters, (page - 1) * 25),
         ).fetchall()
+        latest = connection.execute(
+            'SELECT seat, started, finished, answers FROM runs WHERE rowid IN ('
+            'SELECT MAX(rowid) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? GROUP BY seat)',
+            (cutoff, STUDENT_SEAT_LIMIT),
+        ).fetchall() if seat is None else []
+    overview = {}
+    for record in latest:
+        answers = json.loads(record['answers'])
+        overview[record['seat']] = {
+            'answered': len(answers),
+            'correct': sum(bool(answer['correct']) for answer in answers.values()),
+            'completed': bool(record['finished']),
+            'started': taipei_time(record['started']),
+        }
     rows = []
     for record in records[:25]:
         answers = json.loads(record['answers'])
@@ -245,32 +317,39 @@ def teacher_records():
         })
     return render_template('admin.html', rows=rows, stages=STAGES, totals=totals,
                            seat=seat, page=page, has_next=len(records) > 25,
-                           student_url=STUDENT_SITE_URL)
+                           overview=overview, student_url=STUDENT_SITE_URL,
+                           csrf_token=session['teacher_csrf'])
 
 
-@app.route('/internal/teacher/records/reset', methods=['GET', 'POST'])
+@app.route('/admin/reset', methods=['GET', 'POST'])
 def reset_teacher_records():
-    require_teacher_proxy()
+    if not teacher_signed_in():
+        if request.method == 'POST':
+            abort(401)
+        return redirect(url_for('admin'))
     submitting = request.method == 'POST'
+    if submitting:
+        verify_teacher_form()
+    screen = {'student_url': STUDENT_SITE_URL, 'csrf_token': session['teacher_csrf']}
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE' if submitting else 'BEGIN')
         reset_id, cutoff = practice_reset(connection)
         if submitting and request.form.get('confirm') == 'yes':
             if request.form.get('reset_id') != str(reset_id):
-                return render_template('admin.html', student_url=STUDENT_SITE_URL,
+                return render_template('admin.html', **screen,
                                        reset_notice='這次重置已經處理。'), 409
             connection.execute(
                 'INSERT INTO practice_resets(through_run) '
                 'SELECT COALESCE(MAX(rowid), 0) FROM runs WHERE seat BETWEEN 1 AND ?',
                 (STUDENT_SEAT_LIMIT,),
             )
-            return render_template('admin.html', student_url=STUDENT_SITE_URL,
+            return render_template('admin.html', **screen,
                                    reset_notice='所有練習已重置。')
         count = connection.execute(
             'SELECT COUNT(*) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ?',
             (cutoff, STUDENT_SEAT_LIMIT),
         ).fetchone()[0]
-    return render_template('admin.html', student_url=STUDENT_SITE_URL, reset_id=reset_id,
+    return render_template('admin.html', **screen, reset_id=reset_id,
                            reset_count=count, reset_needs_confirmation=submitting)
 
 
