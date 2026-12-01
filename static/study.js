@@ -347,7 +347,7 @@ byId('seats').addEventListener('click', async event => {
     const run = await post('/login', { seat: Number(seatButton.value) });
     runId = run.run_id;
     questions = run.questions;
-    byId('seat-label').textContent = `${run.seat} 號同學`;
+    byId('seat-label').textContent = seatButton.dataset.studyLabel || `${run.seat} 號同學`;
     byId('sign-in').hidden = true;
     byId('study').hidden = false;
     updateProgress();
