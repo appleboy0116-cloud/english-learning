@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>句型闖關｜Lesson 5</title>
+<style>
+:root{font:16px/1.55 system-ui,sans-serif;color:#1b352d;background:#f5f7f2;--green:#205f48;--line:#d7e2d9}*{box-sizing:border-box}body{margin:0}main{width:min(100% - 2rem,55rem);margin:2rem auto}header,.panel{padding:clamp(1rem,4vw,2rem);border-radius:1.3rem;margin-bottom:1rem}header{background:#dcece0;display:flex;gap:1rem;justify-content:space-between;align-items:start;flex-wrap:wrap}.panel{background:white;border:1px solid var(--line)}h1,h2,h3,p{margin:0 0 .65rem}h1{font-size:clamp(1.8rem,5vw,3rem);line-height:1.16}small,.muted{color:#466356}.eyebrow{font-weight:750;letter-spacing:.05em}button,input{font:inherit}button{border:1px solid var(--line);background:white;color:inherit;padding:.53rem .8rem;border-radius:.65rem;cursor:pointer;min-height:2.7rem}button:hover:not(:disabled){background:#edf5ee}button:disabled{opacity:.58;cursor:default}.primary,.primary:hover:not(:disabled){background:var(--green);color:white;border-color:var(--green)}:focus-visible{outline:3px solid #326cc4;outline-offset:2px}.row,.chips{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.clock{padding:.45rem .8rem;background:white;border-radius:.65rem;font-variant-numeric:tabular-nums;font-weight:750;align-self:start}.urgent{color:#922f2f}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem}.stage{text-align:left}.stage small{display:block}.stage[aria-pressed=true]{border-color:var(--green);background:#e6f1e7}.prompt{font-size:1.23rem;font-weight:700;overflow-wrap:anywhere}.answer{margin:.85rem 0;padding:.75rem;border-radius:.55rem;background:#eaf4ea}.answer[data-correct=false]{background:#fff0e4}.choices{display:grid;gap:.5rem}.choices button{text-align:left}.text{display:block;width:100%;padding:.65rem;border:1px solid #91ad9b;border-radius:.55rem;margin:.45rem 0 .75rem}.built{min-height:3.4rem;border:1px dashed #91ad9b;border-radius:.6rem;margin:.55rem 0;padding:.5rem}.tools{margin-top:.7rem}.review{padding-left:1.3rem}.review li{margin-bottom:.55rem}summary{cursor:pointer;font-weight:700}details{margin-top:.8rem}table{border-collapse:collapse;width:100%;margin-top:.6rem}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:.45rem}progress{accent-color:var(--green);width:100%}[hidden]{display:none!important}@media(max-width:500px){main{margin:1rem auto}th,td{padding:.32rem}}
+</style></head>
+<body><main>
+<header><div><p class="eyebrow"><span lang="en">LESSON 5</span></p><h1>中英文句型闖關</h1><p>五大題型，每類 5 題。25 題共用 15 分鐘。</p><a href="/">回英語闖關首頁</a></div><div class="clock" id="clock" aria-label="剩餘時間">15:00</div></header>
+<section class="panel" id="intro"><h2>開始前</h2><p>可先複習教材句型。按下「開始闖關」後才倒數，時間到會自動結算。</p><button class="primary" id="start">開始闖關</button><details><summary>複習中英文句型</summary><table><thead><tr><th scope="col">英文</th><th scope="col">中文</th></tr></thead><tbody id="reference"></tbody></table></details></section>
+<section class="panel" id="menu" hidden><h2>選擇題型</h2><p id="overall"></p><progress id="progress" max="25" value="0" aria-label="作答進度"></progress><div class="grid" id="stages"></div></section>
+<section class="panel" id="activity" hidden aria-label="練習內容"></section>
+</main>
+<script>
+'use strict';
+const material = [
+// English, Chinese, target phrase, three distractors, translation cues, response prompt
+["Wake up, Nick.", "醒醒，Nick。", "Wake up", ["Sit down","Go home","Look out"], "wake up／Nick", "請用英文叫 Nick 起床。"],
+["Time for school.", "該上學了。", "for school", ["for dinner","for bed","for lunch"], "time for + 名詞", "用 Time for ... 表達「該上學了」。"],
+["What are you doing?", "你正在做什麼？", "are you doing", ["do you go","are you going","is he doing"], "What + be + 主詞 + V-ing?", "請用英文問對方現在正在做什麼。"],
+["I'm looking for my watch.", "我正在找我的手錶。", "looking for", ["waiting for","listening to","talking about"], "I am + V-ing；look for", "問：What are you doing? 請用「我正在找我的手錶」回答。"],
+["Mom, what time is it?", "媽媽，現在幾點？", "what time", ["what day","how late","how long"], "Mom + what time", "請用英文問媽媽現在幾點。"],
+["It's seven twenty.", "現在是七點二十分。", "seven twenty", ["seven thirty","eight twenty","eight thirty"], "It is + 時間", "問：What time is it?（7:20）請用英文完整回答。"],
+["Hurry up.", "快一點。", "Hurry up", ["Wake up","Look out","Slow down"], "hurry／up", "用英文催促對方「快一點」。"],
+["By the way, can I join the group chat at school tonight?", "順帶一提，今晚我可以參加學校的團體談話嗎？", "join the group chat", ["call my friends","watch a movie","have dinner"], "By the way／can I／join", "用 By the way 開頭，詢問今晚能否參加學校的團體談話。"],
+["Yes, it's a meeting with students from the USA.", "是的，那是一場和來自美國的學生開的會議。", "with students", ["with teachers","with my family","with my friends"], "Yes／a meeting／from the USA", "用 Yes 開頭，說明這是和來自美國的學生開的會議。"],
+["What time is the meeting?", "會議幾點開始？", "What time", ["What day","How late","How long"], "What time + is + 主詞", "用英文詢問會議幾點開始。"],
+["It's at 9 p.m.", "在晚上九點。", "at 9 p.m.", ["at 8 a.m.","at 7 p.m.","at 6 a.m."], "It is + at + 時間", "問：What time is the meeting?（晚上九點）請完整回答。"],
+["What's the meeting about?", "會議是關於什麼的？", "the meeting about", ["the party about","the homework about","the story about"], "What is／the meeting／about", "用英文詢問這場會議的主題。"],
+["It's about our school life.", "它是關於我們的校園生活。", "our school life", ["our family life","our English class","our school trip"], "It is about／our school life", "問：What's the meeting about? 請以「我們的校園生活」回答。"],
+["I'm preparing for the group chat.", "我正在準備團體談話。", "preparing for", ["waiting for","looking for","asking about"], "I am + V-ing；prepare for", "問：What are you doing? 請用「我正在準備團體談話」回答。"],
+["What day is today?", "今天是星期幾？", "What day", ["What time","What month","What year"], "What day + is + today", "用英文詢問今天是星期幾。"],
+["It's Thursday.", "今天是星期四。", "Thursday", ["Friday","Monday","Sunday"], "It is + 星期", "問：What day is today?（星期四）請完整回答。"],
+["Isn't it on Friday?", "它不是在星期五嗎？", "on Friday", ["on Monday","on Thursday","on Sunday"], "Isn't it + on + 星期", "用否定問句詢問「它不是在星期五嗎？」"],
+["No, it isn't.", "不，它不是。", "it isn't", ["it is","I am not","they aren't"], "No／it／isn't", "問：Is it on Friday? 請以 No 開頭簡短回答。"],
+["It's at 9 o'clock in the evening.", "它是在晚上九點鐘。", "in the evening", ["in the morning","in the afternoon","at noon"], "It is at／9 o'clock／in the evening", "用 o'clock 和 in the evening 說明活動時間為晚上九點。"],
+["It's eight a.m. in New York City.", "現在紐約市是早上八點。", "in New York City", ["in Taipei","in Paris","in Tokyo"], "It is + 時間 + in + 城市", "問：What time is it in New York City?（早上八點）請完整回答。"],
+["Let's say good morning to our friends.", "我們向朋友們說聲早安吧。", "good morning", ["good evening","good night","good afternoon"], "Let's + 原形動詞；say ... to ...", "用 Let's 邀請大家向朋友們說聲早安。"],
+["The sun is up.", "太陽出來了。", "is up", ["is down","is out","is here"], "The sun + is + up", "用 The sun 開頭，表示太陽出來了。"],
+["Rise and shine.", "該起床囉。", "Rise and shine", ["Slow down","Have a seat","Take a break"], "rise／and／shine", "用教材中的三個字，說出「該起床囉」。"],
+["Today is Monday.", "今天是星期一。", "Monday", ["Thursday","Friday","Sunday"], "Today is + 星期", "用 Today 開頭回答：What day is today?（星期一）"],
+["It's seven o'clock in the morning in Taipei.", "臺北現在是早上七點鐘。", "in the morning", ["in the evening","in the afternoon","at night"], "It is／seven o'clock／in Taipei", "用 o'clock 和 in the morning 說明臺北現在是早上七點。"],
+["It's time for school.", "該上學了。", "time for school", ["time for bed","time for lunch","time for dinner"], "It is time for + 名詞", "用 It's time for ... 表達「該上學了」。"],
+["What are my friends, Daniel, Eric, and Miako, doing now?", "我的朋友 Daniel、Eric 和 Miako 現在正在做什麼？", "doing now", ["going now","saying now","making now"], "What are／my friends／doing now", "用現在進行式詢問 Daniel、Eric 和 Miako 正在做什麼。"],
+["In New York City, Daniel is making dinner with his family.", "在紐約市，Daniel 正在和他的家人做晚餐。", "making dinner", ["making lunch","eating dinner","eating breakfast"], "In New York City／Daniel is + V-ing", "用 In New York City 開頭，說明 Daniel 正在和家人做晚餐。"],
+["It's Sunday evening there.", "那裡是星期日傍晚。", "Sunday evening", ["Sunday morning","Monday evening","Thursday evening"], "It is／Sunday evening／there", "問：What day and time is it there?（星期日傍晚）請完整回答。"],
+["Eric from Paris is sleeping.", "來自巴黎的 Eric 正在睡覺。", "is sleeping", ["is cooking","is reading","is studying"], "Eric from Paris／is + V-ing", "問：What is Eric from Paris doing? 請回答他正在睡覺。"],
+["It's only 12 a.m. in Paris.", "巴黎現在才半夜十二點。", "12 a.m.", ["12 p.m.","9 a.m.","8 p.m."], "It is only／12 a.m.／in Paris", "用 only 和 a.m. 說明巴黎現在才半夜十二點。"],
+["Good morning, Miako.", "早安，Miako。", "Good morning", ["Good afternoon","Good evening","Good night"], "good morning／Miako", "向 Miako 說聲早安。"],
+["It's 8 a.m. in Tokyo.", "東京現在是早上八點。", "in Tokyo", ["in Taipei","in Paris","in New York City"], "It is／8 a.m.／城市", "問：What time is it in Tokyo?（早上八點）請完整回答。"],
+["She is on her way to school.", "她正在上學的途中。", "on her way", ["on my way","on his way","at the door"], "She is／on her way／to school", "用 She is 開頭，說明 Miako 正在上學的途中。"],
+["Have a nice day!", "祝你有美好的一天！", "a nice day", ["a nice trip","a good night","a happy birthday"], "Have／a nice day", "用 Have 開頭，祝對方有美好的一天。"],
+];
+const textbookCount = material.length;
+material.push(
+["It's six thirty.", "現在是六點半。", "six thirty", ["six forty", "seven thirty", "eight thirty"], "It is + 時間", "問：What time is it?（六點半）請用 It’s 開頭回答。"],
+["It's eight fifteen.", "現在是八點十五分。", "eight fifteen", ["eight fifty", "seven fifteen", "nine fifteen"], "It is + 時間", "問：What time is it?（八點十五分）請用 It’s 開頭回答。"],
+["It's nine forty.", "現在是九點四十分。", "nine forty", ["nine fourteen", "eight forty", "ten forty"], "It is + 時間", "問：What time is it?（九點四十分）請用 It’s 開頭回答。"],
+["It's ten twenty.", "現在是十點二十分。", "ten twenty", ["ten thirty", "nine twenty", "eleven twenty"], "It is + 時間", "問：What time is it?（十點二十分）請用 It’s 開頭回答。"],
+["It's eleven fifty.", "現在是十一點五十分。", "eleven fifty", ["eleven fifteen", "ten fifty", "twelve fifty"], "It is + 時間", "問：What time is it?（十一點五十分）請用 It’s 開頭回答。"],
+["It's twelve ten.", "現在是十二點十分。", "twelve ten", ["twelve twenty", "eleven ten", "ten twelve"], "It is + 時間", "問：What time is it?（十二點十分）請用 It’s 開頭回答。"],
+["Today is Tuesday.", "今天是星期二。", "Tuesday", ["Monday", "Thursday", "Saturday"], "Today is + 星期", "問：What day is today?（星期二）請用 Today is 開頭回答。"],
+["Today is Wednesday.", "今天是星期三。", "Wednesday", ["Monday", "Thursday", "Tuesday"], "Today is + 星期", "問：What day is today?（星期三）請用 Today is 開頭回答。"],
+["Today is Friday.", "今天是星期五。", "Friday", ["Monday", "Thursday", "Tuesday"], "Today is + 星期", "問：What day is today?（星期五）請用 Today is 開頭回答。"],
+["Today is Saturday.", "今天是星期六。", "Saturday", ["Monday", "Thursday", "Tuesday"], "Today is + 星期", "問：What day is today?（星期六）請用 Today is 開頭回答。"],
+["Today is Sunday.", "今天是星期日。", "Sunday", ["Monday", "Thursday", "Tuesday"], "Today is + 星期", "問：What day is today?（星期日）請用 Today is 開頭回答。"],
+["The meeting is on Tuesday.", "會議在星期二。", "on Tuesday", ["on Thursday", "on Friday", "on Wednesday"], "The meeting + is + on + 星期", "請用 The meeting 開頭，說明會議在星期二。"],
+["The group chat is on Wednesday.", "團體談話在星期三。", "on Wednesday", ["on Thursday", "on Friday", "on Tuesday"], "The group chat + is + on + 星期", "請用 The group chat 開頭，說明團體談話在星期三。"],
+["The party is on Saturday.", "派對在星期六。", "on Saturday", ["on Thursday", "on Friday", "on Tuesday"], "The party + is + on + 星期", "請用 The party 開頭，說明派對在星期六。"],
+["The English class is on Monday.", "英文課在星期一。", "on Monday", ["on Thursday", "on Friday", "on Tuesday"], "The English class + is + on + 星期", "請用 The English class 開頭，說明英文課在星期一。"],
+["The school trip is on Sunday.", "校外教學在星期日。", "on Sunday", ["on Thursday", "on Friday", "on Tuesday"], "The school trip + is + on + 星期", "請用 The school trip 開頭，說明校外教學在星期日。"],
+["I'm looking for my keys.", "我正在找我的鑰匙。", "looking for", ["preparing for", "asking about", "thinking about"], "I am + V-ing；my keys", "問：What are you doing? 請用 I’m 開頭，說明你正在找我的鑰匙。"],
+["I'm looking for my bag.", "我正在找我的包包。", "looking for", ["preparing for", "asking about", "thinking about"], "I am + V-ing；my bag", "問：What are you doing? 請用 I’m 開頭，說明你正在找我的包包。"],
+["I'm preparing for the meeting.", "我正在準備會議。", "preparing for", ["looking for", "asking about", "thinking about"], "I am + V-ing；the meeting", "問：What are you doing? 請用 I’m 開頭，說明你正在準備會議。"],
+["I'm preparing for English class.", "我正在準備英文課。", "preparing for", ["looking for", "asking about", "thinking about"], "I am + V-ing；English class", "問：What are you doing? 請用 I’m 開頭，說明你正在準備英文課。"],
+["I'm making dinner.", "我正在做晚餐。", "making", ["looking for", "preparing for", "asking about"], "I am + V-ing；dinner", "問：What are you doing? 請用 I’m 開頭，說明你正在做晚餐。"],
+["I'm eating breakfast.", "我正在吃早餐。", "eating", ["looking for", "preparing for", "asking about"], "I am + V-ing；breakfast", "問：What are you doing? 請用 I’m 開頭，說明你正在吃早餐。"],
+["I'm reading a book.", "我正在讀一本書。", "reading", ["looking for", "preparing for", "asking about"], "I am + V-ing；a book", "問：What are you doing? 請用 I’m 開頭，說明你正在讀一本書。"],
+["I'm writing an email.", "我正在寫一封電子郵件。", "writing", ["looking for", "preparing for", "asking about"], "I am + V-ing；an email", "問：What are you doing? 請用 I’m 開頭，說明你正在寫一封電子郵件。"],
+["It's 6 a.m. in Taipei.", "臺北現在是早上六點。", "6 a.m.", ["7 a.m.", "6 p.m.", "9 p.m."], "It is + 時間 + in + 城市", "問：What time is it in Taipei?（早上六點）請用 It’s 開頭，並寫出城市。"],
+["It's 7 a.m. in Tokyo.", "東京現在是早上七點。", "7 a.m.", ["6 p.m.", "9 p.m.", "11 a.m."], "It is + 時間 + in + 城市", "問：What time is it in Tokyo?（早上七點）請用 It’s 開頭，並寫出城市。"],
+["It's 9 p.m. in Paris.", "巴黎現在是晚上九點。", "9 p.m.", ["7 a.m.", "6 p.m.", "11 a.m."], "It is + 時間 + in + 城市", "問：What time is it in Paris?（晚上九點）請用 It’s 開頭，並寫出城市。"],
+["It's 6 p.m. in New York City.", "紐約市現在是晚上六點。", "6 p.m.", ["7 a.m.", "9 p.m.", "11 a.m."], "It is + 時間 + in + 城市", "問：What time is it in New York City?（晚上六點）請用 It’s 開頭，並寫出城市。"],
+["It's 12 p.m. in Tokyo.", "東京現在是中午十二點。", "12 p.m.", ["7 a.m.", "6 p.m.", "9 p.m."], "It is + 時間 + in + 城市", "問：What time is it in Tokyo?（中午十二點）請用 It’s 開頭，並寫出城市。"],
+["It's 8 p.m. in Taipei.", "臺北現在是晚上八點。", "8 p.m.", ["7 a.m.", "6 p.m.", "9 p.m."], "It is + 時間 + in + 城市", "問：What time is it in Taipei?（晚上八點）請用 It’s 開頭，並寫出城市。"],
+["It's 10 a.m. in Paris.", "巴黎現在是早上十點。", "10 a.m.", ["7 a.m.", "6 p.m.", "9 p.m."], "It is + 時間 + in + 城市", "問：What time is it in Paris?（早上十點）請用 It’s 開頭，並寫出城市。"]
+);
+function extrasForResponses(){return material.slice(textbookCount).map((_,id)=>id+textbookCount)}
+const stages = [
+ {name:'引導式翻譯',tip:'根據中文和提示寫出英文。',ids:material.map((_,id)=>id).slice(0,60)},
+ {name:'句子填空選擇題',tip:'選出最符合中文句意的片語。',ids:material.map((_,id)=>id).slice(0,60)},
+ {name:'句子填空手寫題',tip:'依中文提示，輸入缺少的英文。',ids:material.map((_,id)=>id).slice(0,60)},
+ {name:'依題意作答',tip:'依情境或問句用英文回答。',ids:[0,3,4,5,7,8,9,10,11,12,13,14,15,16,17,18,19,20,23,24,26,27,28,29,30,31,32,33,34,...extrasForResponses()]},
+ {name:'句子重組',tip:'點選字詞方塊，排出正確句子。',ids:material.map((_,id)=>id).slice(0,60).filter(id=>material[id][0].split(' ').length>=2).slice(0,60)},
+];
+const limit=15*60*1000, size=5, storeKey='lesson5-sentence-practice-v1';
+const $=id=>document.getElementById(id), intro=$('intro'), menu=$('menu'), pane=$('activity');
+const fresh=()=>({deadline:0,draws:{},current:{},stage:null});
+function load(){try{return JSON.parse(localStorage.getItem(storeKey)) || fresh()}catch{return fresh()}}
+let state=load();
+function save(){try{localStorage.setItem(storeKey,JSON.stringify(state))}catch{}}
+function node(tag,value='',cls=''){const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el}
+function button(label,action,cls=''){const el=node('button',label,cls);el.type='button';el.onclick=action;return el}
+function shuffle(items){
+ const copy=[...items];
+ for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]]}
+ return copy;
+}
+function draw(index){
+ const pool=stages[index].ids, history=state.draws[index]||{unseen:[],last:[ ]};
+ let unseen=history.unseen.filter(id=>pool.includes(id)&&!history.last.includes(id));
+ const picked=unseen.splice(0,size);
+ if(picked.length<size){
+   const previousCycle=shuffle(pool.filter(id=>!picked.includes(id)&&!history.last.includes(id)));
+   picked.push(...previousCycle.splice(0,size-picked.length));
+   unseen=[...previousCycle,...shuffle(history.last.filter(id=>pool.includes(id)))];
+ }
+ state.draws[index]={unseen,last:picked};
+ return picked;
+}
+function clock(){const left=state.deadline?Math.max(0,Math.ceil((state.deadline-(state.finishedAt||Date.now()))/1000)):900;$('clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');$('clock').classList.toggle('urgent',left<=60);return left}
+function newSession(){const draws=state.draws;state={...fresh(),draws,deadline:Date.now()+limit};save();render()}
+function select(index){
+ if(!clock())return;
+ state.stage=index;
+ if(!state.current[index]) makeRound(index);
+ else {save();render()}
+}
+function makeRound(index){
+ if(!clock())return;
+ state.current[index]={ids:draw(index),answers:[],position:0};
+ state.stage=index;save();render();
+}
+function norm(text){
+ return text.toLowerCase().normalize('NFKC').replace(/[’‘]/g,"'")
+ .replace(/\ba\s*\.\s*m\.?\b\.?/g,'am').replace(/\bp\s*\.\s*m\.?\b\.?/g,'pm')
+ .replace(/\b(i'm|it's|isn't|what's|she's)\b/g,m=>({"i'm":'i am',"it's":'it is',"isn't":'is not',"what's":'what is',"she's":'she is'})[m])
+ .replace(/\blet's\b/g,'let us')
+ .replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty)\b/g,(m)=>({zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,twenty:20})[m])
+ .replace(/\b(\d{1,2})\s*:\s*(\d\d)\b/g,(_,h,m)=>m==='00'?h:h+' '+m)
+ .replace(/[^\p{L}\p{N}\s]/gu,'').replace(/\s+/g,' ').trim();
+}
+const alternatives = {
+ 1:["It's time for school."],5:["It is 7:20."],10:["The meeting is at 9 p.m."],
+ 12:["The meeting is about our school life."],15:["Today is Thursday."],
+ 17:["No, it's not."],18:["It's at nine in the evening."],24:["It's 7 a.m. in Taipei."],
+ 25:["It is time to go to school."],26:["What are Daniel, Eric, and Miako doing now?"],
+ 28:["It's Sunday evening in New York City."],29:["He is sleeping."],33:["Miako is on her way to school."],
+};
+function submit(value){
+ if(!clock()){render();return}
+ const index=state.stage,round=state.current[index],n=round.position;
+ if(round.answers[n])return;
+ const id=round.ids[n],item=material[id],expected=[1,2].includes(index)?item[2]:item[0];
+ const values=index===3?[expected,...(alternatives[id]||[])]:[expected];
+ round.answers.push({value,expected,correct:values.some(option=>norm(option)===norm(value))});
+ save();render(true);
+}
+function review(round, parent, index){
+ const details=node('details'),list=node('ol','','review');
+ details.append(node('summary','查看這組答案'));
+ round.ids.forEach((id,i)=>{
+  const answer=round.answers[i];
+  const text=answer? (answer.correct?'答對':'訂正')+'｜'+(answer.value||'未作答')+'　參考答案 '+answer.expected:'未作答｜'+([1,2].includes(index)?material[id][2]:material[id][0]);
+  list.append(node('li',text));
+ });
+ details.append(list);parent.append(details);
+}
+function render(focus=false){
+ const active=Boolean(state.deadline),expired=active&&!clock();
+ intro.hidden=active;menu.hidden=!active;
+ if(!active)return;
+ const rounds=Object.values(state.current),done=rounds.reduce((n,round)=>n+round.answers.length,0);
+ const allFinished=rounds.length===stages.length && rounds.every(round=>round.position===size);
+ $('overall').textContent='目前各題型合計 '+done+'/25 題';
+ $('progress').value=done;
+ $('stages').replaceChildren(...stages.map((stage,index)=>{
+   const b=button(stage.name,()=>select(index),'stage');b.append(node('small',(state.current[index]?.answers.length||0)+'/5 題'));
+   b.setAttribute('aria-pressed',String(index===state.stage));b.disabled=expired||allFinished;return b;
+ }));
+ pane.hidden=!expired&&!allFinished&&state.stage===null;
+ if(pane.hidden)return;
+ pane.replaceChildren();
+ if(expired||allFinished){
+   if(allFinished&&!expired&&!state.finishedAt){state.finishedAt=Date.now();save()}
+   const score=rounds.reduce((s,round)=>s+round.answers.filter(a=>a.correct).length,0);
+   pane.append(node('h2',expired?'時間到，闖關已結算':'闖關完成'),node('p','已作答 '+done+'/25 題，答對 '+score+' 題。'));
+   for(const [index,round] of Object.entries(state.current)){
+     const summary=node('section');summary.append(node('h3',stages[index].name+'　'+round.answers.filter(a=>a.correct).length+'/5 題正確'));
+     review(round,summary,Number(index));pane.append(summary);
+   }
+   pane.append(button('開始新一輪',newSession,'primary'));return;
+ }
+ const index=state.stage, stage=stages[index], round=state.current[index], number=round.position;
+ if(number===size){
+   pane.append(node('h2',stage.name),node('p','本組已完成，答對 '+round.answers.filter(a=>a.correct).length+'/5 題。'));
+   review(round,pane,index);
+   const next=stages.findIndex((_,i)=>i!==index&&(state.current[i]?.position||0)<size);
+   const actions=node('div','','row tools');
+   if(next!==-1)actions.append(button('下一個題型：'+stages[next].name,()=>select(next),'primary'));
+   actions.append(button('換一組 5 題',()=>makeRound(index)));pane.append(actions);
+   return;
+ }
+ const [english,chinese,target,options,hint,situation]=material[round.ids[number]],answer=round.answers[number];
+ const heading=node('h2',stage.name+'・第 '+(number+1)+'/5 題');heading.tabIndex=-1;pane.append(heading,node('p',stage.tip,'muted'));
+ if(index===3){pane.append(node('p',situation,'prompt'))}
+ else{pane.append(node('p',chinese,'prompt'))}
+ if(index===0)pane.append(node('p','提示　'+hint));
+ if([1,2].includes(index)){
+   const phrase=english.replace(target,'___');const shown=node('p',phrase,'prompt');shown.lang='en';pane.append(shown);
+ }
+ if(answer){
+   const feedback=node('p',(answer.correct?'答對了！':'參考答案　'+answer.expected)+(answer.value?'　你的答案　'+answer.value:''),'answer');
+   feedback.dataset.correct=String(answer.correct);feedback.setAttribute('role','status');
+   const next=button(number===4?'看本組結果':'下一題',()=>{round.position++;save();render(true)},'primary');
+   pane.append(feedback,next);if(focus)next.focus();
+ }else if(index===1){
+   const choices=node('div','','choices');
+   for(const choice of shuffle([target,...options]))choices.append(button(choice,()=>submit(choice)));
+   pane.append(choices);
+ }else if(index===4){
+   const pieces=shuffle(english.split(' ').map((word,id)=>({word,id})));const selected=[];
+   if(pieces.every((piece,i)=>piece.id===i))pieces.push(pieces.shift());
+   const built=node('div','','row built'),bank=node('div','','chips');
+   const send=button('送出答案',()=>submit(selected.map(p=>p.word).join(' ')),'primary');
+   const undo=button('移除最後一詞',()=>{selected.pop();refresh()});
+   function refresh(){built.textContent=selected.map(p=>p.word).join(' ');bank.replaceChildren(...pieces.filter(p=>!selected.includes(p)).map(p=>button(p.word,()=>{selected.push(p);refresh()})));send.disabled=selected.length!==pieces.length;undo.disabled=!selected.length}
+   refresh();const actions=node('div','','row tools');actions.append(send,undo);pane.append(built,bank,actions);
+ }else{
+   const form=node('form'),field=node('input'),label=node('label',index===2?'填入缺字':'輸入英文答案');
+   field.className='text';field.id='response';field.lang='en';field.required=true;field.autocomplete='off';
+   field.spellcheck=false;field.setAttribute('autocapitalize','off');label.htmlFor=field.id;
+   const send=node('button','送出答案','primary');send.type='submit';
+   form.append(label,field,send);form.onsubmit=e=>{e.preventDefault();if(field.value.trim())submit(field.value.trim())};pane.append(form);
+ }
+ if(!answer&&focus)heading.focus();
+}
+for(const [english,chinese] of material.slice(0,textbookCount)){
+ const row=node('tr'),a=node('td',english);a.lang='en';row.append(a,node('td',chinese));$('reference').append(row);
+}
+$('start').onclick=newSession;
+setInterval(()=>{if(state.deadline&&!state.finishedAt&&clock()===0&&!pane.dataset.expired){pane.dataset.expired='true';render()}if(state.deadline&&Date.now()<state.deadline)delete pane.dataset.expired},250);
+render();
+</script></body></html>
