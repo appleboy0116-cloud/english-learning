@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 
 from lesson import NOTES, WORDS
+from sentence_scores import DURATION_SECONDS, QUESTION_COUNT, STAGE_NAMES, grade_sentence_round
 
 app = Flask(__name__, template_folder='.')
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
@@ -61,6 +62,28 @@ def database():
                 expires INTEGER NOT NULL
             )
         ''')
+        connection.execute('''
+            CREATE TABLE IF NOT EXISTS sentence_sessions (
+                id TEXT PRIMARY KEY,
+                seat INTEGER NOT NULL,
+                reset_id INTEGER NOT NULL,
+                started INTEGER NOT NULL
+            )
+        ''')
+        connection.execute('''
+            CREATE TABLE IF NOT EXISTS sentence_results (
+                session_id TEXT NOT NULL,
+                round_id TEXT NOT NULL,
+                stage INTEGER NOT NULL,
+                question_ids TEXT NOT NULL,
+                answers TEXT NOT NULL,
+                updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (session_id, round_id)
+            )
+        ''')
+        connection.execute(
+            'CREATE INDEX IF NOT EXISTS sentence_sessions_reset_seat ON sentence_sessions(reset_id, seat)'
+        )
         with connection:
             yield connection
     finally:
@@ -210,6 +233,72 @@ def admin():
     return teacher_records()
 
 
+@app.post('/sentence/start')
+def start_sentence_practice():
+    payload = request.get_json()
+    seat = payload.get('seat') if isinstance(payload, dict) else None
+    if type(seat) is not int or not 1 <= seat <= TEACHER_TEST_SEAT:
+        abort(400)
+    session_id = secrets.token_urlsafe(24)
+    now = int(time.time())
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        reset_id, _ = practice_reset(connection)
+        connection.execute(
+            'INSERT INTO sentence_sessions(id, seat, reset_id, started) VALUES (?, ?, ?, ?)',
+            (session_id, seat, reset_id, now),
+        )
+    return jsonify(id=session_id, duration=DURATION_SECONDS)
+
+
+@app.post('/sentence/result')
+def save_sentence_result():
+    data = request.get_json()
+    if not isinstance(data, dict):
+        abort(400)
+    session_id, round_id, stage = data.get('session_id'), data.get('round_id'), data.get('stage')
+    if (not isinstance(session_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{32}', session_id)
+            or not isinstance(round_id, str) or not re.fullmatch(r'[a-f0-9-]{36}', round_id)
+            or type(stage) is not int or not 0 <= stage < len(STAGE_NAMES)):
+        abort(400)
+    question_ids = data.get('ids')
+    try:
+        answers = grade_sentence_round(stage, question_ids, data.get('answers'))
+    except ValueError:
+        abort(400)
+    ids_json = json.dumps(question_ids)
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        attempt = connection.execute('SELECT * FROM sentence_sessions WHERE id=?', (session_id,)).fetchone()
+        if not attempt:
+            abort(404)
+        reset_id, _ = practice_reset(connection)
+        if attempt['seat'] != TEACHER_TEST_SEAT and attempt['reset_id'] != reset_id:
+            abort(410)
+        # Keep a retry window for answers queued while the student was offline.
+        if time.time() - attempt['started'] > 24 * 60 * 60:
+            abort(410)
+        previous = connection.execute(
+            'SELECT stage, question_ids, answers FROM sentence_results WHERE session_id=? AND round_id=?',
+            (session_id, round_id),
+        ).fetchone()
+        if previous:
+            before = json.loads(previous['answers'])
+            shared = min(sum(bool(item['value']) for item in before), len(data['answers']))
+            if (previous['stage'] != stage or previous['question_ids'] != ids_json
+                    or [item['value'] for item in before[:shared]] != data['answers'][:shared]):
+                abort(409)
+            if len(data['answers']) <= sum(bool(item['value']) for item in before):
+                return jsonify(saved=True)
+        connection.execute(
+            'INSERT INTO sentence_results(session_id, round_id, stage, question_ids, answers) '
+            'VALUES (?, ?, ?, ?, ?) ON CONFLICT(session_id, round_id) DO UPDATE SET '
+            'answers=excluded.answers, updated=CURRENT_TIMESTAMP',
+            (session_id, round_id, stage, ids_json, json.dumps(answers, ensure_ascii=False)),
+        )
+    return jsonify(saved=True)
+
+
 def teacher_signed_in():
     return session.get('teacher_expires', 0) > time.time()
 
@@ -272,11 +361,23 @@ def taipei_time(value):
     ).strftime('%m/%d %H:%M')
 
 
+def score_metrics(items, possible):
+    answered = sum(bool(item.get('value')) or bool(item.get('correct')) for item in items)
+    correct = sum(bool(item.get('correct')) for item in items)
+    return {
+        'correct': correct, 'answered': answered, 'possible': possible,
+        'score': round(100 * correct / possible, 1),
+        'accuracy': round(100 * correct / answered, 1) if answered else None,
+    }
+
+
 def teacher_records():
     seat = request.args.get('seat', type=int)
     page = min(1_000_000, max(1, request.args.get('page', default=1, type=int)))
     if seat not in range(1, STUDENT_SEAT_LIMIT + 1):
         seat = None
+    if request.args.get('mode') == 'sentences':
+        return teacher_sentence_records(seat, page)
     clause, parameters = ('AND seat=?', (seat,)) if seat is not None else ('', ())
     with database() as connection:
         connection.execute('BEGIN')
@@ -291,9 +392,9 @@ def teacher_records():
         ).fetchall()
         latest = connection.execute(
             'SELECT seat, started, finished, answers FROM runs WHERE rowid IN ('
-            'SELECT MAX(rowid) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? GROUP BY seat)',
-            (cutoff, STUDENT_SEAT_LIMIT),
-        ).fetchall() if seat is None else []
+            f'SELECT MAX(rowid) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? {clause} GROUP BY seat)',
+            (cutoff, STUDENT_SEAT_LIMIT, *parameters),
+        ).fetchall()
     overview = {}
     for record in latest:
         answers = json.loads(record['answers'])
@@ -312,13 +413,68 @@ def teacher_records():
             'seat': record['seat'], 'started': taipei_time(record['started']),
             'finished': taipei_time(record['finished']),
             'answered': len(answers), 'groups': groups,
-            'scores': {stage: sum(bool(item['correct']) for item in items) for stage, items in groups.items()},
+            'metrics': {stage: score_metrics(items, QUESTIONS_PER_STAGE) for stage, items in groups.items()},
             'timeouts': sum(bool(item.get('timeout')) for item in answers.values()),
         })
+    latest_answers = [json.loads(record['answers']) for record in latest]
+    chart = {
+        title: score_metrics(
+            [item for answers in latest_answers for key, item in answers.items() if key.startswith(stage + '-')],
+            len(latest_answers) * QUESTIONS_PER_STAGE,
+        )
+        for stage, title in STAGES.items()
+    } if latest_answers else {}
     return render_template('admin.html', rows=rows, stages=STAGES, totals=totals,
-                           seat=seat, page=page, has_next=len(records) > 25,
-                           overview=overview, student_url=STUDENT_SITE_URL,
+                           seat=seat, page=page, has_next=len(records) > 25, mode='skills',
+                           overview=overview, chart=chart, student_url=STUDENT_SITE_URL,
                            csrf_token=session['teacher_csrf'])
+
+
+def teacher_sentence_records(seat, page):
+    seat_filter = 'AND s.seat=?' if seat is not None else ''
+    seat_params = (seat,) if seat is not None else ()
+    with database() as connection:
+        connection.execute('BEGIN')
+        reset_id, _ = practice_reset(connection)
+        active = (
+            'FROM sentence_results r JOIN sentence_sessions s ON s.id=r.session_id '
+            'WHERE s.reset_id=? AND s.seat BETWEEN 1 AND ?'
+        )
+        scope = (reset_id, STUDENT_SEAT_LIMIT)
+        totals = {row['seat']: row['count'] for row in connection.execute(
+            f'SELECT s.seat, COUNT(*) AS count {active} GROUP BY s.seat', scope
+        )}
+        records = connection.execute(
+            f'SELECT s.seat, r.stage, r.answers, r.updated {active} {seat_filter} '
+            'ORDER BY r.updated DESC, r.rowid DESC LIMIT 26 OFFSET ?',
+            (*scope, *seat_params, (page - 1) * 25),
+        ).fetchall()
+        latest = connection.execute(
+            f'SELECT stage, answers FROM (SELECT r.stage, r.answers, ROW_NUMBER() OVER ('
+            f'PARTITION BY s.seat, r.stage ORDER BY r.updated DESC, r.rowid DESC) AS rank '
+            f'{active} {seat_filter}) WHERE rank=1',
+            (*scope, *seat_params),
+        ).fetchall()
+    by_stage = {stage: [] for stage in range(len(STAGE_NAMES))}
+    for row in latest:
+        by_stage[row['stage']].append(json.loads(row['answers']))
+    chart = {
+        STAGE_NAMES[stage]: score_metrics(
+            [item for attempt in attempts for item in attempt], len(attempts) * QUESTION_COUNT
+        )
+        for stage, attempts in by_stage.items() if attempts
+    }
+    rows = []
+    for record in records[:25]:
+        items = json.loads(record['answers'])
+        rows.append({
+            'seat': record['seat'], 'title': STAGE_NAMES[record['stage']],
+            'updated': taipei_time(record['updated']), 'items': items,
+            'metrics': score_metrics(items, QUESTION_COUNT),
+        })
+    return render_template('admin.html', mode='sentences', rows=rows, totals=totals,
+                           seat=seat, page=page, has_next=len(records) > 25,
+                           chart=chart, student_url=STUDENT_SITE_URL, csrf_token=session['teacher_csrf'])
 
 
 @app.route('/admin/reset', methods=['GET', 'POST'])
@@ -348,6 +504,10 @@ def reset_teacher_records():
         count = connection.execute(
             'SELECT COUNT(*) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ?',
             (cutoff, STUDENT_SEAT_LIMIT),
+        ).fetchone()[0]
+        count += connection.execute(
+            'SELECT COUNT(*) FROM sentence_results r JOIN sentence_sessions s ON s.id=r.session_id '
+            'WHERE s.reset_id=? AND s.seat BETWEEN 1 AND ?', (reset_id, STUDENT_SEAT_LIMIT),
         ).fetchone()[0]
     return render_template('admin.html', **screen, reset_id=reset_id,
                            reset_count=count, reset_needs_confirmation=submitting)

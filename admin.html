@@ -1,4 +1,20 @@
 <!doctype html>
+{% macro score_bars(metric) %}
+<div class="score-bars">
+  <label>答對題數 <strong>{{ metric.correct }}/{{ metric.possible }} 題</strong>
+    <progress value="{{ metric.correct }}" max="{{ metric.possible }}"></progress>
+  </label>
+  <label>得分 <strong>{{ '%g'|format(metric.score) }}/100 分</strong>
+    <progress value="{{ metric.score }}" max="100"></progress>
+  </label>
+  <label>答對率
+    {% if metric.accuracy is not none %}
+    <strong>{{ '%g'|format(metric.accuracy) }}%</strong>
+    <progress value="{{ metric.accuracy }}" max="100"></progress>
+    {% else %}<span class="muted">尚無作答</span>{% endif %}
+  </label>
+</div>
+{% endmacro %}
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
@@ -50,13 +66,24 @@
     {% else %}
       <p class="muted">依座號查看練習次數與每次作答。時間為臺灣時間。</p>
       <p><a href="/admin/reset">重置所有練習</a></p>
+      <nav class="seat-filter" aria-label="練習類別">
+        <a href="{{ url_for('admin', seat=seat) }}"{% if mode == 'skills' %} aria-current="true"{% endif %}>聽說讀寫</a>
+        <a href="{{ url_for('admin', mode='sentences', seat=seat) }}"{% if mode == 'sentences' %} aria-current="true"{% endif %}>句型練習</a>
+      </nav>
       <nav class="seat-filter" aria-label="依座號篩選">
-        <a href="/admin" {% if seat not in range(1, 13) %}aria-current="true"{% endif %}>全部</a>
+        <a href="{{ url_for('admin', mode=mode) }}" {% if seat is none %}aria-current="true"{% endif %}>全部</a>
         {% for number in range(1, 13) %}
-          <a href="{{ url_for('admin', seat=number) }}" {% if seat == number %}aria-current="true"{% endif %}>{{ number }} 號 <small>{{ totals.get(number, 0) }} 次</small></a>
+          <a href="{{ url_for('admin', mode=mode, seat=number) }}" {% if seat == number %}aria-current="true"{% endif %}>{{ number }} 號 <small>{{ totals.get(number, 0) }} 次</small></a>
         {% endfor %}
       </nav>
-      {% if seat is none %}
+      <section class="panel">
+        <h2>{{ (seat ~ ' 號') if seat else '全班' }}成績圖表</h2>
+        <p class="muted">以各座號最近一次{{ '各句型題型' if mode == 'sentences' else '聽說讀寫' }}練習計算。得分按題型總題數換算，答對率按實際有填答的題數計算。</p>
+        {% for title, metric in chart.items() %}
+          <section class="score-section"><h3>{{ title }}</h3>{{ score_bars(metric) }}</section>
+        {% else %}<p class="muted">目前沒有可顯示的成績。</p>{% endfor %}
+      </section>
+      {% if seat is none and mode == 'skills' %}
       <section class="panel">
         <h2>全班學習進度</h2>
         <p class="muted">顯示各座號最近一次練習，點選座號可查看完整紀錄。</p>
@@ -76,9 +103,26 @@
       </section>
       {% endif %}
       <section class="panel">
-        <h2>練習紀錄</h2>
+        <h2>{{ '句型' if mode == 'sentences' else '聽說讀寫' }}練習紀錄</h2>
         {% for row in rows %}
         <details class="record">
+          {% if mode == 'sentences' %}
+          <summary>
+            <strong>{{ row.seat }} 號</strong><span>{{ row.title }}</span><span>{{ row.updated }}</span>
+            <span>{{ '%g'|format(row.metrics.score) }}/100 分</span>
+          </summary>
+          {{ score_bars(row.metrics) }}
+          <ol>
+            {% for item in row["items"] %}
+            <li>
+              <strong>{{ '答對' if item.correct else '答錯' if item.value else '未作答' }}</strong>
+              <div>{{ item.prompt }}</div>
+              <div>答案 {{ item.expected }}</div>
+              {% if item.value %}<div class="muted">作答 {{ item.value }}</div>{% endif %}
+            </li>
+            {% endfor %}
+          </ol>
+          {% else %}
           <summary>
             <strong>{{ row.seat }} 號</strong>
             <span>{{ row.started }}</span>
@@ -89,7 +133,8 @@
           <div class="record-grid">
             {% for stage, title in stages.items() %}
               <section>
-                <h3>{{ title }} <span class="muted">{{ row.scores[stage] }}/10 題正確</span></h3>
+                <h3>{{ title }}</h3>
+                {{ score_bars(row.metrics[stage]) }}
                 <ol>
                   {% for item in row.groups[stage] %}
                     <li>
@@ -103,11 +148,12 @@
               </section>
             {% endfor %}
           </div>
+          {% endif %}
         </details>
         {% else %}<p class="muted">目前沒有這個篩選條件的練習紀錄。</p>{% endfor %}
         <nav class="pagination" aria-label="紀錄頁次">
-          {% if page > 1 %}<a href="{{ url_for('admin', seat=seat, page=page-1) }}">上一頁</a>{% endif %}
-          {% if has_next %}<a href="{{ url_for('admin', seat=seat, page=page+1) }}">下一頁</a>{% endif %}
+          {% if page > 1 %}<a href="{{ url_for('admin', mode=mode, seat=seat, page=page-1) }}">上一頁</a>{% endif %}
+          {% if has_next %}<a href="{{ url_for('admin', mode=mode, seat=seat, page=page+1) }}">下一頁</a>{% endif %}
         </nav>
       </section>
     {% endif %}

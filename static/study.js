@@ -107,7 +107,7 @@ function showStage() {
   quiz.replaceChildren(heading, status);
   if (completed === stageSize) {
     const correct = [...answers].filter(([key, result]) => key.startsWith(stage + '-') && result.correct).length;
-    quiz.append(element('p', `這一關答對 ${correct}/${stageSize} 題。`, 'answer-result'));
+    quiz.append(element('p', `得分 ${100 * correct / stageSize}/100 分・答對 ${correct}/${stageSize} 題`, 'answer-result'));
     const next = stageKeys.find(key => count(key) < stageSize);
     if (next) {
       quiz.append(button(`練習${stages[next]}`, 'primary', () => openStage(next)));
@@ -116,6 +116,12 @@ function showStage() {
     const score = [...answers.values()].filter(result => result.correct).length;
     quiz.append(element('h3', '四關完成！'));
     quiz.append(element('p', `這次答對 ${score}/${total} 題。`));
+    const results = document.createElement('ul');
+    for (const key of stageKeys) {
+      const right = [...answers].filter(([id, result]) => id.startsWith(key + '-') && result.correct).length;
+      results.append(element('li', `${stages[key]} ${100 * right / stageSize}/100 分・答對 ${right}/${stageSize} 題`));
+    }
+    quiz.append(results);
     quiz.append(button('回座號頁', 'primary', () => location.reload()));
     return;
   }
@@ -363,6 +369,7 @@ byId('seats').addEventListener('click', async event => {
     runId = run.run_id;
     questions = run.questions;
     byId('seat-label').textContent = seatButton.dataset.studyLabel || `${run.seat} 號同學`;
+    byId('study-sentence-link').href = `/static/sentences.html?seat=${run.seat}`;
     byId('sign-in').hidden = true;
     byId('study').hidden = false;
     updateProgress();

@@ -115,6 +115,11 @@ summary { cursor: pointer; font-weight: 750; }
 .admin h1 { font-size: clamp(2.2rem, 5vw, 3.35rem); }
 .seat-filter, .pagination { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
 .seat-filter a, .pagination a { text-decoration: none; }
+.score-section + .score-section { margin-top: .9rem; }
+.score-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .55rem; }
+.score-bars label { display: block; min-width: 0; font-size: .9rem; }
+.score-bars strong { display: block; font-size: 1rem; }
+.score-bars progress { display: block; height: .65rem; margin-top: .3rem; }
 .record { padding: .9rem 0; border-bottom: 1px solid var(--line); }
 .record summary span, .record summary strong { display: inline-block; padding: .2rem .45rem; }
 .record-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 11rem),1fr)); gap: .75rem; }
