@@ -1,7 +1,33 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>句型闖關｜Lesson 5</title>
 <style>
-:root{font:16px/1.55 system-ui,sans-serif;color:#1b352d;background:#f5f7f2;--green:#205f48;--line:#d7e2d9}*{box-sizing:border-box}body{margin:0}main{width:min(100% - 2rem,55rem);margin:2rem auto}header,.panel{padding:clamp(1rem,4vw,2rem);border-radius:1.3rem;margin-bottom:1rem}header{background:#dcece0;display:flex;gap:1rem;justify-content:space-between;align-items:start;flex-wrap:wrap}.panel{background:white;border:1px solid var(--line)}h1,h2,h3,p{margin:0 0 .65rem}h1{font-size:clamp(1.8rem,5vw,3rem);line-height:1.16}small,.muted{color:#466356}.eyebrow{font-weight:750;letter-spacing:.05em}button,input{font:inherit}button{border:1px solid var(--line);background:white;color:inherit;padding:.53rem .8rem;border-radius:.65rem;cursor:pointer;min-height:2.7rem}button:hover:not(:disabled){background:#edf5ee}button:disabled{opacity:.58;cursor:default}.primary,.primary:hover:not(:disabled){background:var(--green);color:white;border-color:var(--green)}:focus-visible{outline:3px solid #326cc4;outline-offset:2px}.row,.chips{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.clock{padding:.45rem .8rem;background:white;border-radius:.65rem;font-variant-numeric:tabular-nums;font-weight:750;align-self:start}.urgent{color:#922f2f}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem}.stage{text-align:left}.stage small{display:block}.stage[aria-pressed=true]{border-color:var(--green);background:#e6f1e7}.prompt{font-size:1.23rem;font-weight:700;overflow-wrap:anywhere}.answer{margin:.85rem 0;padding:.75rem;border-radius:.55rem;background:#eaf4ea}.answer[data-correct=false]{background:#fff0e4}.choices{display:grid;gap:.5rem}.choices button{text-align:left}.text{display:block;width:100%;padding:.65rem;border:1px solid #91ad9b;border-radius:.55rem;margin:.45rem 0 .75rem}.built{min-height:3.4rem;border:1px dashed #91ad9b;border-radius:.6rem;margin:.55rem 0;padding:.5rem}.tools{margin-top:.7rem}.review{padding-left:1.3rem}.review li{margin-bottom:.55rem}summary{cursor:pointer;font-weight:700}details{margin-top:.8rem}table{border-collapse:collapse;width:100%;margin-top:.6rem}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:.45rem}progress{accent-color:var(--green);width:100%}[hidden]{display:none!important}@media(max-width:500px){main{margin:1rem auto}th,td{padding:.32rem}}
+:root{font:16px/1.55 system-ui,sans-serif;color:#1b352d;background:#f5f7f2;--green:#205f48;--line:#d7e2d9}*{box-sizing:border-box}body{margin:0}main{width:min(100% - 2rem,55rem);margin:2rem auto}header,.panel{padding:clamp(1rem,4vw,2rem);border-radius:1.3rem;margin-bottom:1rem}header{background:#dcece0;display:flex;gap:1rem;justify-content:space-between;align-items:start;flex-wrap:wrap}.panel{background:white;border:1px solid var(--line)}h1,h2,h3,p{margin:0 0 .65rem}h1{font-size:clamp(1.8rem,5vw,3rem);line-height:1.16}small,.muted{color:#466356}.eyebrow{font-weight:750;letter-spacing:.05em}button,input{font:inherit}button{border:1px solid var(--line);background:white;color:inherit;padding:.53rem .8rem;border-radius:.65rem;cursor:pointer;min-height:2.7rem}button:hover:not(:disabled){background:#edf5ee}button:disabled{opacity:.58;cursor:default}.primary,.primary:hover:not(:disabled){background:var(--green);color:white;border-color:var(--green)}:focus-visible{outline:3px solid #326cc4;outline-offset:2px}.row,.chips{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.clock{padding:.45rem .8rem;background:white;border-radius:.65rem;font-variant-numeric:tabular-nums;font-weight:750;align-self:start}.urgent{color:#922f2f}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem}.stage{text-align:left}.stage small{display:block}.stage[aria-pressed=true]{border-color:var(--green);background:#e6f1e7}.prompt{font-size:1.23rem;font-weight:700;overflow-wrap:anywhere}.answer{margin:.85rem 0;padding:.75rem;border-radius:.55rem;background:#eaf4ea}.answer[data-correct=false]{background:#fff0e4}.choices{display:grid;gap:.5rem}.choices button{text-align:left}.text{display:block;width:100%;padding:.65rem;border:1px solid #91ad9b;border-radius:.55rem;margin:.45rem 0 .75rem}.built{min-height:3.4rem;border:1px dashed #91ad9b;border-radius:.6rem;margin:.55rem 0;padding:.5rem}.tools{margin-top:.7rem}.review{padding-left:1.3rem}.review li{margin-bottom:.55rem}summary{cursor:pointer;font-weight:700}details{margin-top:.8rem}table{border-collapse:collapse;width:100%;margin-top:.6rem}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:.45rem}progress{accent-color:var(--green);width:100%}[hidden]{display:none!important}
+
+@media (max-width: 44rem) {
+  main { width: calc(100% - 1.75rem); margin: .75rem auto 1.5rem; }
+  header, .panel { padding: 1rem .875rem; border-radius: 1.05rem; margin-bottom: .8rem; }
+  header { flex-direction: column; align-items: center; text-align: center; gap: .6rem; }
+  header .clock { align-self: center; }
+  header a { display: inline-grid; place-items: center; min-height: 2.75rem; }
+  h1 { font-size: clamp(1.65rem, 7vw, 2.45rem); }
+  #intro > :is(h2, p), #menu, #activity > :is(h2, h3, .prompt), #sync-status { text-align: center; }
+  #intro > details, #activity > details { text-align: start; }
+  #start { display: block; width: 100%; }
+  #sentence-seat { font: inherit; color: inherit; padding: .45rem .6rem; min-height: 2.75rem; max-width: 100%; }
+  #stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem;
+    max-width: 28rem; margin: .7rem auto 0;
+  }
+  #stages .stage { text-align: center; padding: .55rem .3rem; min-height: 3.1rem; }
+  #stages .stage:last-child { grid-column: 1 / -1; }
+  #activity .tools { justify-content: center; gap: .55rem; }
+  #activity .tools button { flex: 1 1 8rem; }
+  #activity > button.primary, #activity form button { width: 100%; }
+  #activity .answer, .review { overflow-wrap: anywhere; }
+  #start-status:empty, #sync-status:empty { display: none; }
+  table { table-layout: fixed; overflow-wrap: anywhere; }
+  th, td { padding: .45rem .35rem; }
+}
 </style></head>
 <body><main>
 <header><div><p class="eyebrow"><span lang="en">LESSON 5</span></p><h1>中英文句型闖關</h1><p>五大題型，每類 5 題。25 題共用 15 分鐘。</p><a href="/">回英語闖關首頁</a></div><div class="clock" id="clock" aria-label="剩餘時間">15:00</div></header>
