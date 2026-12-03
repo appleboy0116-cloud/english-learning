@@ -55,9 +55,9 @@
         {% for stage, name in stages.items() %}
         <button type="button" data-stage="{{ stage }}">{{ name }} <span class="stage-count">0/{{ questions_per_stage }}</span></button>
         {% endfor %}
+        <a id="study-sentence-link" class="secondary" href="/static/sentences.html">句型練習</a>
       </nav>
 
-      <p><a id="study-sentence-link" class="secondary" href="/static/sentences.html">句型練習</a></p>
       <section id="vocab" class="panel">
         <div class="section-heading">
           <div><h2>單字表</h2><p class="muted">點選英文可聽發音。</p></div>
