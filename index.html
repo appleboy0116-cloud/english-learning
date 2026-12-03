@@ -23,6 +23,7 @@
           <button class="primary" type="button" data-stage="{{ stage }}" aria-pressed="false">進入{{ name }}練習</button>
           {% endfor %}
           <a class="primary" href="/static/sentences.html">進入句型練習</a>
+          <a class="primary" href="/mixed">進入綜合測驗</a>
         </nav>
       </div>
       <div class="panel selector">
@@ -56,6 +57,7 @@
         <button type="button" data-stage="{{ stage }}">{{ name }} <span class="stage-count">0/{{ questions_per_stage }}</span></button>
         {% endfor %}
         <a id="study-sentence-link" class="secondary" href="/static/sentences.html">句型練習</a>
+        <a id="study-mixed-link" class="secondary" href="/mixed">綜合測驗</a>
       </nav>
 
       <section id="vocab" class="panel">

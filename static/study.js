@@ -370,6 +370,7 @@ byId('seats').addEventListener('click', async event => {
     questions = run.questions;
     byId('seat-label').textContent = seatButton.dataset.studyLabel || `${run.seat} 號同學`;
     byId('study-sentence-link').href = `/static/sentences.html?seat=${run.seat}`;
+    byId('study-mixed-link').href = `/mixed?seat=${run.seat}`;
     byId('sign-in').hidden = true;
     byId('study').hidden = false;
     updateProgress();

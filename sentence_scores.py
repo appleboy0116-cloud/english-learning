@@ -47,12 +47,7 @@ def grade_sentence_round(stage, question_ids, values):
         raise ValueError('Invalid sentence answers')
     results = []
     for position, question in enumerate(question_ids):
-        english, chinese, target, _, _, situation = BANK['material'][question]
-        expected = target if stage in (1, 2) else english
-        alternatives = BANK['alternatives'].get(str(question), []) if stage == 3 else []
-        prompt = situation if stage == 3 else chinese
-        if stage in (1, 2):
-            prompt += ' ｜ ' + english.replace(target, '___', 1)
+        prompt, expected, alternatives = sentence_answer_key(stage, question)
         value = values[position] if position < len(values) else ''
         results.append({
             'prompt': prompt, 'expected': expected, 'value': value,
@@ -61,3 +56,13 @@ def grade_sentence_round(stage, question_ids, values):
             },
         })
     return results
+
+
+def sentence_answer_key(stage, question):
+    english, chinese, target, _, _, situation = BANK['material'][question]
+    expected = target if stage in (1, 2) else english
+    alternatives = BANK['alternatives'].get(str(question), []) if stage == 3 else []
+    prompt = situation if stage == 3 else chinese
+    if stage in (1, 2):
+        prompt += ' ｜ ' + english.replace(target, '___', 1)
+    return prompt, expected, alternatives
