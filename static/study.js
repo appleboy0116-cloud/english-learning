@@ -336,12 +336,27 @@ function showQuestion(stage, number) {
   }
 }
 
+let startingStage = 'vocab';
+const homePractice = byId('home-practice');
+homePractice.addEventListener('click', event => {
+  const entry = event.target.closest('button[data-stage]');
+  if (!entry) return;
+  startingStage = entry.dataset.stage;
+  homePractice.querySelectorAll('button').forEach(item => {
+    item.setAttribute('aria-pressed', String(item === entry));
+  });
+  byId('seat-instructions').textContent = `請選擇座號後進入${stages[startingStage]}練習。`;
+  byId('seats').querySelector('button').focus();
+});
+
 byId('seats').addEventListener('click', async event => {
   const seatButton = event.target.closest('button');
   if (!seatButton) return;
   const buttons = byId('seats').querySelectorAll('button');
+  const entries = homePractice.querySelectorAll('button');
   const status = byId('sign-in-status');
   buttons.forEach(item => { item.disabled = true; });
+  entries.forEach(item => { item.disabled = true; });
   status.textContent = '正在準備本次練習…';
   try {
     const run = await post('/login', { seat: Number(seatButton.value) });
@@ -351,10 +366,11 @@ byId('seats').addEventListener('click', async event => {
     byId('sign-in').hidden = true;
     byId('study').hidden = false;
     updateProgress();
-    openStage('vocab');
+    openStage(startingStage);
   } catch (error) {
     status.textContent = error.message;
     buttons.forEach(item => { item.disabled = false; });
+    entries.forEach(item => { item.disabled = false; });
   }
 });
 

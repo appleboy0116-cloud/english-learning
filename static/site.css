@@ -41,8 +41,15 @@ h3 { margin-bottom: .4rem; }
 p { line-height: 1.65; }
 .hero-copy p:not(.eyebrow) { max-width: 25rem; }
 .eyebrow { color: var(--green); margin-bottom: .7rem; font-weight: 850; font-size: .86rem; letter-spacing: .12em; }
-.skill-list { padding: 0; margin: 1rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; }
-.skill-list li { border-radius: .65rem; padding: .38rem .7rem; font-weight: 750; }
+.home-practice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .6rem;
+  margin-top: 1rem;
+  max-width: 23rem;
+}
+.home-practice .primary { text-align: center; }
+.home-practice .primary[aria-pressed="true"] { box-shadow: 0 0 0 2px #17362e; }
 .listen { background: #e0edfb; color: #214c76; }
 .speak { background: #f4e3f8; color: #653671; }
 .read { background: #f9efcc; color: #66501b; }

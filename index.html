@@ -18,16 +18,16 @@
         <p class="eyebrow" lang="en">GRADE 7 / LESSON 5</p>
         <h1>國一英語<br>聽說讀寫闖關</h1>
         <p>從單字點讀開始，練習星期、時間和日常生活用語。</p>
-        <ul class="skill-list" aria-label="四項練習">
+        <nav id="home-practice" class="home-practice" aria-label="練習入口">
           {% for stage, name in stages.items() %}
-          <li class="{{ stage }}">{{ name }}</li>
+          <button class="primary" type="button" data-stage="{{ stage }}" aria-pressed="false">進入{{ name }}練習</button>
           {% endfor %}
-        </ul>
-        <p style="margin-top:1rem"><a class="primary" href="/static/sentences.html">進入句型練習</a></p>
+          <a class="primary" href="/static/sentences.html">進入句型練習</a>
+        </nav>
       </div>
       <div class="panel selector">
         <h2>請選擇座號</h2>
-        <p class="muted">選好座號就能開始練習。</p>
+        <p id="seat-instructions" class="muted" role="status">選好座號就能開始練習。</p>
         <div id="seats" class="seat-grid">
           {% for seat in range(1, student_seat_limit + 1) %}
           <button class="seat" type="button" value="{{ seat }}">{{ seat }}<span> 號</span></button>
