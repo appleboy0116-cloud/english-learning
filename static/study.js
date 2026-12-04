@@ -43,9 +43,13 @@ async function post(path, body) {
 }
 
 function stopAudio() {
-  if (!currentAudio) return;
-  currentAudio.pause();
+  const audio = currentAudio;
+  if (!audio) return;
   currentAudio = null;
+  audio.onended = audio.onerror = null;
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
 }
 
 function playAudio(index, done) {
@@ -158,7 +162,7 @@ function showQuestion(stage, number) {
   let timer;
   let locked = false;
   let recognition;
-  let recognitionFailed = false;
+  let speechStartup;
   const choiceButtons = [];
   let attemptPayload;
 
@@ -217,9 +221,7 @@ function showQuestion(stage, number) {
     const elapsed = started === null ? 0 : performance.now() - started;
     locked = true;
     clearInterval(timer);
-    if (recognition) {
-      try { recognition.abort(); } catch {}
-    }
+    stopRecognition();
     stopAudio();
     quiz.querySelectorAll('button, input').forEach(item => { item.disabled = true; });
     attemptPayload = {
@@ -232,6 +234,16 @@ function showQuestion(stage, number) {
       unavailable,
     };
     save();
+  }
+
+  function stopRecognition() {
+    clearTimeout(speechStartup);
+    const attempt = recognition;
+    recognition = null;
+    if (!attempt) return;
+    attempt.onstart = attempt.onaudiostart = attempt.onresult = null;
+    attempt.onerror = attempt.onnomatch = attempt.onend = null;
+    try { attempt.abort(); } catch {}
   }
 
   if (stage === 'listen' || stage === 'read') {
@@ -296,32 +308,32 @@ function showQuestion(stage, number) {
     prompt.append(element('strong', word));
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const demo = button('聽示範', 'secondary', () => {
+      status.textContent = Recognition ? '正在播放，你也可以直接按「開始朗讀」。' : '正在播放示範。';
       demo.disabled = true;
-      record.disabled = true;
       playAudio(question.i, success => {
         demo.disabled = false;
-        record.disabled = !Recognition;
-        if (!success) status.textContent = '裝置無法播放示範語音。';
+        status.textContent = !success ? '裝置無法播放示範語音。'
+          : Recognition ? '示範播放完畢，請按「開始朗讀」。' : '示範播放完畢，此瀏覽器不支援語音辨識。';
       });
     });
     const skip = button('設備無法辨識，跳過', 'secondary', () => submit('', false, true));
     const record = button('開始朗讀', 'primary', () => {
-      if (!Recognition || started !== null) return;
-      recognitionFailed = false;
+      if (!Recognition || locked || recognition) return;
+      stopAudio();
       status.textContent = '正在開啟麥克風…';
       record.disabled = true;
       demo.disabled = true;
       skip.hidden = true;
-      recognition = new Recognition();
-      recognition.lang = 'en-US';
-      recognition.onstart = () => {
+      let attempt;
+      function listening() {
+        if (locked || recognition !== attempt || started !== null) return;
+        clearTimeout(speechStartup);
         status.textContent = '現在請朗讀。';
         begin();
-      };
-      recognition.onresult = event => submit(event.results[0][0].transcript);
-      function allowRetry() {
-        if (locked || recognitionFailed) return;
-        recognitionFailed = true;
+      }
+      function allowRetry(message) {
+        if (locked) return;
+        stopRecognition();
         clearInterval(timer);
         started = null;
         clock.textContent = `${timeLimit / 1000} 秒`;
@@ -329,11 +341,45 @@ function showQuestion(stage, number) {
         record.disabled = false;
         demo.disabled = false;
         skip.hidden = false;
-        status.textContent = '沒有收到可辨識的語音。請確認麥克風權限，再試一次或跳過。';
+        status.textContent = message;
       }
-      recognition.onerror = allowRetry;
-      recognition.onend = allowRetry;
-      try { recognition.start(); } catch { allowRetry(); }
+      const retryMessage = '沒有收到可辨識的語音，請再朗讀一次。';
+      try {
+        attempt = new Recognition();
+        recognition = attempt;
+        attempt.lang = 'en-US';
+        attempt.interimResults = false;
+        attempt.onstart = attempt.onaudiostart = listening;
+        attempt.onresult = event => {
+          if (locked || recognition !== attempt) return;
+          const transcript = event.results[event.resultIndex ?? 0]?.[0]?.transcript?.trim();
+          if (!transcript) {
+            allowRetry(retryMessage);
+            return;
+          }
+          listening();
+          submit(transcript);
+        };
+        attempt.onerror = event => {
+          if (recognition !== attempt) return;
+          const messages = {
+            'not-allowed': '麥克風未獲允許。請在瀏覽器允許麥克風後再試。',
+            'audio-capture': '無法使用麥克風，請檢查裝置後再試。',
+            'network': '語音辨識服務連線失敗，請檢查網路後再試。',
+            'service-not-allowed': '瀏覽器無法使用語音辨識，請改用支援語音辨識的瀏覽器。',
+          };
+          allowRetry(messages[event.error] ?? retryMessage);
+        };
+        attempt.onnomatch = attempt.onend = () => {
+          if (recognition === attempt) allowRetry(retryMessage);
+        };
+        speechStartup = setTimeout(() => {
+          if (recognition === attempt) allowRetry('麥克風尚未啟動，請確認權限後再試。');
+        }, 12000);
+        attempt.start();
+      } catch {
+        allowRetry('無法啟動語音辨識，請確認麥克風權限後再試。');
+      }
     });
     record.disabled = !Recognition;
     skip.hidden = Boolean(Recognition);
