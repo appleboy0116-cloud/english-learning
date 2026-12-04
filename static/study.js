@@ -1,7 +1,7 @@
 'use strict';
 
 const byId = id => document.getElementById(id);
-const { words, stages, timeLimit, stageSize } = JSON.parse(byId('lesson').textContent);
+const { words, stages, stageTimeLimits, stageSize } = JSON.parse(byId('lesson').textContent);
 const stageKeys = Object.keys(stages);
 const total = stageKeys.length * stageSize;
 const nav = byId('stage-nav');
@@ -136,12 +136,13 @@ function showStage() {
     write: '根據中文提示，打出英文單字或片語。',
   };
   quiz.append(element('p', description[stage]));
-  quiz.append(element('p', `開始作答後，每題限時 ${timeLimit / 1000} 秒。`, 'muted'));
+  quiz.append(element('p', `開始作答後，每題限時 ${stageTimeLimits[stage] / 1000} 秒。`, 'muted'));
   const start = button(completed ? '繼續練習' : '開始練習', 'primary', () => showQuestion(stage, completed));
   quiz.append(start);
 }
 
 function showQuestion(stage, number) {
+  const timeLimit = stageTimeLimits[stage];
   const question = questions[stage][number];
   const [word, meaning, category, sentence] = words[question.i];
   const title = element('h2', `${stages[stage]}・第 ${number + 1}/${stageSize} 題`);

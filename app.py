@@ -35,7 +35,7 @@ TEACHER_PROXY_TOKEN = os.environ.get('TEACHER_PROXY_TOKEN', '')
 STUDENT_SITE_URL = 'https://english-learning-production-9b1ae295.up.railway.app'
 STUDENT_SEAT_LIMIT = 12
 TEACHER_TEST_SEAT = STUDENT_SEAT_LIMIT + 1
-TIME_LIMIT_MS = 15000
+STAGE_TIME_LIMITS_MS = {'listen': 8000, 'speak': 8000, 'read': 10000, 'write': 15000}
 QUESTIONS_PER_STAGE = 10
 TOTAL_QUESTIONS = len(STAGES) * QUESTIONS_PER_STAGE
 
@@ -129,7 +129,7 @@ def response_headers(response):
 @app.get('/')
 def home():
     return render_template('index.html', words=WORDS, notes=NOTES, stages=STAGES,
-                           time_limit=TIME_LIMIT_MS, questions_per_stage=QUESTIONS_PER_STAGE,
+                           stage_time_limits=STAGE_TIME_LIMITS_MS, questions_per_stage=QUESTIONS_PER_STAGE,
                            student_seat_limit=STUDENT_SEAT_LIMIT, teacher_test_seat=TEACHER_TEST_SEAT)
 
 
@@ -199,7 +199,7 @@ def answer():
     run_id = payload.get('run_id')
     if (not isinstance(stage, str) or stage not in STAGES
             or type(number) is not int or not 0 <= number < QUESTIONS_PER_STAGE
-            or type(elapsed) is not int or not 0 <= elapsed <= TIME_LIMIT_MS
+            or type(elapsed) is not int or not 0 <= elapsed <= STAGE_TIME_LIMITS_MS[stage]
             or not isinstance(value, str)
             or not isinstance(run_id, str) or len(run_id) != 32):
         abort(400)
@@ -219,7 +219,7 @@ def answer():
         index = json.loads(run['questions'])[stage][number]['i']
         word, meaning, _, _ = WORDS[index]
         expected = meaning if stage in ('listen', 'read') else word
-        timeout = elapsed >= TIME_LIMIT_MS or payload.get('timeout') is True
+        timeout = elapsed >= STAGE_TIME_LIMITS_MS[stage] or payload.get('timeout') is True
         unavailable = not timeout and stage == 'speak' and payload.get('unavailable') is True
         value = '' if timeout or unavailable else value.strip()[:150]
         accepted = {normalize(expected)}
