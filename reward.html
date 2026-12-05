@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>打地鼠獎勵｜英語闖關</title>
+  <link rel="stylesheet" href="/static/site.css">
+  <link rel="stylesheet" href="/static/reward.css">
+  <script src="/static/reward.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a></header>
+  <main class="reward-main">
+    <section class="mole-game" data-duration="{{ seconds * 1000 }}" data-goal="{{ hits }}" data-ticket-goal="{{ tickets }}">
+      <h1>打地鼠挑戰</h1>
+      <p id="mole-stage">在 {{ seconds }} 秒內擊中 {{ hits }} 次，就能獲得一張兌獎券。</p>
+      <div class="mole-stats">
+        <div><span>剩餘時間</span><strong id="mole-clock" role="timer">{{ seconds }} 秒</strong></div>
+        <div><span>擊中得分</span><strong id="mole-score">0</strong></div>
+      </div>
+      <div class="mole-board" role="group" aria-label="打地鼠九宮格">
+        {% for hole in range(holes) %}
+        <button type="button" class="mole-hole" aria-label="{{ hole + 1 }} 號洞" disabled><span class="mole-dirt"></span></button>
+        {% endfor %}
+      </div>
+      <img src="/static/reward-mole.webp" class="mole-preload" alt="" aria-hidden="true">
+      <p id="mole-status" role="status"></p>
+      <button type="button" id="mole-start" class="mole-start">開始遊戲</button>
+      <section id="mole-result" class="mole-result" hidden aria-labelledby="mole-result-title">
+        <h2 id="mole-result-title" tabindex="-1"></h2>
+        <p id="mole-tickets"></p>
+        <p id="mole-stages"></p>
+      </section>
+      <button type="button" id="mole-close" class="mole-back" hidden>回到原本的關卡</button>
+      <p class="mole-note">每擊中一次得 1 分。集滿 {{ tickets }} 個不同關卡的兌獎券，就能向老師兌換一份小禮物。</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -28,6 +28,7 @@
   table { table-layout: fixed; overflow-wrap: anywhere; }
   th, td { padding: .45rem .35rem; }
 }
+.reward-link { display:inline-flex;align-items:center;min-height:2.75rem;padding:.5rem .8rem;margin:.4rem .35rem .4rem 0;border-radius:.65rem;background:#ffdf83;color:#17362e;text-decoration:none;font-weight:750 }
 </style></head>
 <body><main>
 <header><div><p class="eyebrow"><span lang="en">LESSON 5</span></p><h1>中英文句型闖關</h1><p>五大題型，每類 5 題。25 題共用 15 分鐘。</p><a href="/">回英語闖關首頁</a></div><div class="clock" id="clock" aria-label="剩餘時間">15:00</div></header>
@@ -36,6 +37,7 @@
 <section class="panel" id="menu" hidden><h2>選擇題型</h2><p id="overall"></p><progress id="progress" max="25" value="0" aria-label="作答進度"></progress><div class="grid" id="stages"></div></section>
 <section class="panel" id="activity" hidden aria-label="練習內容"></section>
 </main>
+<script src="/static/reward-link.js"></script>
 <script id="sentence-bank" type="application/json">
 {
  "material":[
@@ -212,6 +214,11 @@ function scoreText(round){
  const correct=round.answers.filter(answer=>answer.correct).length;
  return '得分 '+(100*correct/size)+'/100 分・答對 '+correct+'/'+size+' 題';
 }
+function appendSentenceReward(parent,index,round){
+ if(state.sessionId&&round.id&&round.answers.length===size&&round.answers.filter(a=>a.correct).length*100>=80*size){
+   parent.append(makeRewardLink({kind:'sentences',id:state.sessionId,stage:String(index),round:round.id}));
+ }
+}
 function select(index){
  if(!clock())return;
  state.stage=index;
@@ -272,7 +279,7 @@ function render(focus=false){
    pane.append(node('h2',expired?'時間到，闖關已結算':'闖關完成'),node('p','已作答 '+done+'/25 題，答對 '+score+' 題。'));
    for(const [index,round] of Object.entries(state.current)){
      const summary=node('section');summary.append(node('h3',stages[index].name+'　'+scoreText(round)));
-     review(round,summary,Number(index));pane.append(summary);
+     appendSentenceReward(summary,index,round);review(round,summary,Number(index));pane.append(summary);
    }
    if(state.seat)pane.append(button('開始新一輪',newSession,'primary'));
    pane.append(button('更換座號',changeSeat));return;
@@ -280,6 +287,7 @@ function render(focus=false){
  const index=state.stage, stage=stages[index], round=state.current[index], number=round.position;
  if(number===size){
    pane.append(node('h2',stage.name),node('p',scoreText(round)));
+   appendSentenceReward(pane,index,round);
    review(round,pane,index);
    const next=stages.findIndex((_,i)=>i!==index&&(state.current[i]?.position||0)<size);
    const actions=node('div','','row tools');

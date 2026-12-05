@@ -1,0 +1,49 @@
+.reward-main { max-width: 38rem; padding-block: 0 1.5rem; }
+.mole-game {
+  --field: #183d32;
+  --gold: #ffe18b;
+  background: radial-gradient(ellipse at top right, #30624b, var(--field) 65%);
+  color: #fff9e8;
+  border-radius: 1.5rem;
+  padding: clamp(1rem, 5vw, 2rem);
+  text-align: center;
+}
+.mole-game h1 { font-size: clamp(1.95rem, 7vw, 3rem); margin-bottom: .5rem; }
+.mole-game p { text-wrap: balance; }
+.mole-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin: .9rem 0; }
+.mole-stats div { background: #0f2f27; border: 1px solid #5a7a60; border-radius: .8rem; padding: .5rem; }
+.mole-stats span { display: block; font-size: .875rem; }
+.mole-stats strong { color: var(--gold); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.mole-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+.mole-hole {
+  border: 1px solid #51715a;
+  border-radius: .75rem;
+  background: #294d3e;
+  min-width: 0;
+  aspect-ratio: 1.18;
+  position: relative;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+.mole-hole:disabled { opacity: 1; }
+.mole-dirt { position: absolute; inset: auto 10% 10%; height: 23%; border-radius: 50%; background: #132c24; }
+.mole-hole.is-up { background: #f6da87; border-color: #fdf1b5; }
+.mole-hole.is-up::after {
+  content: '';
+  position: absolute;
+  inset: 4% 10% 8%;
+  background: url('/static/reward-mole.webp') center bottom / contain no-repeat;
+  animation: mole-rise .1s ease-out;
+}
+.mole-hole.is-up .mole-dirt { background: #704828; }
+.mole-hole.is-hit { background: #37694e; }
+.mole-preload { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+@keyframes mole-rise { from { transform: translateY(12%); } to { transform: translateY(0); } }
+.mole-start, .mole-back { min-height: 2.75rem; padding: .55rem 1.1rem; border-radius: .7rem; font-weight: 800; }
+.mole-start { background: var(--gold); color: #18392d; border: 1px solid var(--gold); }
+.mole-back { border: 1px solid #a1ba9e; background: transparent; color: #fff9e8; }
+#mole-status { min-height: 1.5em; margin: .6rem 0; }
+.mole-result { background: #fff3cd; color: #17362e; border-radius: .8rem; padding: .9rem; margin-bottom: .7rem; }
+.mole-result p { margin-bottom: 0; overflow-wrap: anywhere; }
+.mole-note { font-size: .875rem; margin: .85rem 0 0; }
+@media (prefers-reduced-motion: reduce) { .mole-hole.is-up::after { animation: none; } }

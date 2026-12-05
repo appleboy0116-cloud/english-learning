@@ -63,6 +63,53 @@
         <p class="status" role="status">ChatGPT 登入尚待啟用。</p>
         {% endif %}
       </section>
+    {% elif mode == 'rewards' %}
+      <nav class="seat-filter" aria-label="練習類別">
+        <a href="{{ url_for('admin', seat=seat) }}">聽說讀寫</a>
+        <a href="{{ url_for('admin', mode='sentences', seat=seat) }}">句型練習</a>
+        <a href="{{ url_for('admin', mode='mixed', seat=seat) }}">綜合測驗</a>
+        <a href="{{ url_for('admin', mode='rewards', seat=seat) }}" aria-current="true">兌獎券</a>
+      </nav>
+      <section class="panel">
+        <h2>打地鼠兌獎紀錄</h2>
+        <p>每份小禮物需用 {{ ticket_goal }} 個不同關卡的兌獎券，各核銷一張。</p>
+        {% if redeemed == '1' %}<p role="status">已完成兌換並核銷 {{ ticket_goal }} 張兌獎券。</p>{% endif %}
+        {% if redeemed == '0' %}<p class="status" role="status">兌獎券數量不足，或這筆兌換已處理。請確認最新紀錄。</p>{% endif %}
+        <nav class="seat-filter" aria-label="依座號篩選">
+          <a href="{{ url_for('admin', mode='rewards') }}"{% if not seat %} aria-current="true"{% endif %}>全部</a>
+          {% for number in range(1,13) %}
+          <a href="{{ url_for('admin', mode='rewards', seat=number) }}"{% if seat == number %} aria-current="true"{% endif %}>{{ number }} 號</a>
+          {% endfor %}
+        </nav>
+        {% for number, tickets in rows.items() %}
+          {% set unused = tickets | rejectattr('redeemed') | list %}
+          {% set distinct = unused | map(attribute='stage') | unique | list | length %}
+          <section class="reward-record">
+            <h3>{{ number }} 號 <small>{{ distinct }}／{{ ticket_goal }} 個關卡・{{ unused|length }} 張可用</small></h3>
+            {% if tickets %}
+            <ul>
+              {% for ticket in tickets %}
+              <li>{{ ticket.stage }}・擊中 {{ ticket.score }} 次・{{ ticket.at }}
+                {% if ticket.redeemed %}<span class="muted">（{{ ticket.redeemed }} 已兌換）</span>{% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+            {% if distinct >= ticket_goal %}
+              <details>
+                <summary>可兌換小禮物</summary>
+                <p>發放禮物後，請確認核銷最早取得的 {{ ticket_goal }} 個不同關卡的券，各一張。</p>
+                <form method="post" action="{{ url_for('redeem_reward') }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="seat" value="{{ number }}">
+                  <input type="hidden" name="first_game" value="{{ unused[0].game_id }}">
+                  <button type="submit" class="primary">確認已發放禮物</button>
+                </form>
+              </details>
+            {% endif %}
+          </section>
+        {% endfor %}
+      </section>
     {% else %}
       <p class="muted">依座號查看練習次數與每次作答。時間為臺灣時間。</p>
       <p><a href="/admin/reset">重置所有練習</a></p>
@@ -70,6 +117,7 @@
         <a href="{{ url_for('admin', seat=seat) }}"{% if mode == 'skills' %} aria-current="true"{% endif %}>聽說讀寫</a>
         <a href="{{ url_for('admin', mode='sentences', seat=seat) }}"{% if mode == 'sentences' %} aria-current="true"{% endif %}>句型練習</a>
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}"{% if mode == 'mixed' %} aria-current="true"{% endif %}>綜合測驗</a>
+        <a href="{{ url_for('admin', mode='rewards', seat=seat) }}">兌獎券</a>
       </nav>
       <nav class="seat-filter" aria-label="依座號篩選">
         <a href="{{ url_for('admin', mode=mode) }}" {% if seat is none %}aria-current="true"{% endif %}>全部</a>

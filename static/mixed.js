@@ -102,7 +102,9 @@ function render(data) {
       list.append(row);
     }
     review.append(element('summary', '查看逐題結果'), list);
-    panel.append(title, score, review, button('再測一次', () => {
+    panel.append(title, score);
+    if (metrics.score >= 80 && examId) panel.append(makeRewardLink({kind: 'mixed', id: examId, stage: 'all'}));
+    panel.append(review, button('再測一次', () => {
       render(null);
       seatPicker.focus();
     }, 'primary'));

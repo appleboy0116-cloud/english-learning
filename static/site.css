@@ -103,6 +103,15 @@ summary { cursor: pointer; font-weight: 750; }
   border-radius: .7rem; padding: .65rem 1rem; min-height: 2.75rem; font-weight: 750; text-decoration: none;
 }
 .primary:hover:not(:disabled) { background: #164b36; }
+.reward-link {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: .5rem .8rem;
+  margin: .4rem .35rem .4rem 0; border-radius: .65rem; color: var(--ink);
+  background: #ffdf83; text-decoration: none; font-weight: 750;
+}
+.reward-link:hover { background: #f6d36d; }
+.reward-record { padding: .75rem 0; border-top: 1px solid var(--line); }
+.reward-record h3 small { font-size: .9rem; color: var(--muted); }
+.reward-record ul { margin: .55rem 0; padding-left: 1.2rem; }
 .quiz-panel { max-width: 50rem; margin: 0 auto; }
 .quiz-heading { align-items: center; margin-bottom: 1.1rem; }
 .quiz-heading h2, .quiz-heading p { margin: 0; }

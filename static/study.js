@@ -111,7 +111,9 @@ function showStage() {
   quiz.replaceChildren(heading, status);
   if (completed === stageSize) {
     const correct = [...answers].filter(([key, result]) => key.startsWith(stage + '-') && result.correct).length;
-    quiz.append(element('p', `得分 ${100 * correct / stageSize}/100 分・答對 ${correct}/${stageSize} 題`, 'answer-result'));
+    const stageScore = 100 * correct / stageSize;
+    quiz.append(element('p', `得分 ${stageScore}/100 分・答對 ${correct}/${stageSize} 題`, 'answer-result'));
+    if (stageScore >= 80) quiz.append(makeRewardLink({kind: 'skills', id: runId, stage}));
     const next = stageKeys.find(key => count(key) < stageSize);
     if (next) {
       quiz.append(button(`練習${stages[next]}`, 'primary', () => openStage(next)));
@@ -123,7 +125,11 @@ function showStage() {
     const results = document.createElement('ul');
     for (const key of stageKeys) {
       const right = [...answers].filter(([id, result]) => id.startsWith(key + '-') && result.correct).length;
-      results.append(element('li', `${stages[key]} ${100 * right / stageSize}/100 分・答對 ${right}/${stageSize} 題`));
+      const line = element('li', `${stages[key]} ${100 * right / stageSize}/100 分・答對 ${right}/${stageSize} 題`);
+      if (key !== stage && 100 * right >= 80 * stageSize) {
+        line.append(' ', makeRewardLink({kind: 'skills', id: runId, stage: key}));
+      }
+      results.append(line);
     }
     quiz.append(results);
     quiz.append(button('回座號頁', 'primary', () => location.reload()));

@@ -20,6 +20,7 @@ from mixed_exam import (
     exam_details, make_exam, public_question,
 )
 from sentence_scores import DURATION_SECONDS, QUESTION_COUNT, STAGE_NAMES, grade_sentence_round
+import rewards
 
 app = Flask(__name__, template_folder='.')
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
@@ -101,6 +102,7 @@ def database():
         connection.execute(
             'CREATE INDEX IF NOT EXISTS mixed_exams_reset_seat ON mixed_exams(reset_id, seat)'
         )
+        rewards.create_reward_tables(connection)
         with connection:
             yield connection
     finally:
@@ -248,6 +250,72 @@ def admin():
     if not teacher_signed_in():
         return render_template('admin.html', chatgpt_url=TEACHER_CHATGPT_URL)
     return teacher_records()
+
+
+@app.get('/reward')
+def reward_page():
+    return render_template('reward.html', seconds=rewards.PLAY_SECONDS, hits=rewards.HIT_GOAL,
+                           tickets=rewards.TICKET_GOAL, holes=rewards.HOLE_COUNT)
+
+
+@app.post('/reward/play')
+def reward_play():
+    now = time.time()
+    data = request.get_json()
+    if not isinstance(data, dict) or data.get('action') not in ('start', 'hit', 'finish'):
+        abort(400)
+    action = data['action']
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        reset_id, cutoff = practice_reset(connection)
+        if action == 'start':
+            eligible = rewards.eligible_attempt(
+                connection, data, reset_id, cutoff, TEACHER_TEST_SEAT, QUESTIONS_PER_STAGE,
+            )
+            if not eligible:
+                return jsonify(error='這次成績尚未達標，或作答紀錄同步中。請稍等再試。'), 403
+            game = rewards.get_or_create_game(connection, *eligible, reset_id)
+            if game['finished'] or now >= game['starts'] + rewards.PLAY_SECONDS:
+                if not game['finished']:
+                    game = rewards.finish_game(connection, game)
+                return jsonify(rewards.game_result(connection, game))
+            return jsonify(
+                done=False, game_id=game['id'], stage=rewards.STAGE_LABELS[game['stage']],
+                start_in_ms=round((game['starts'] - time.time()) * 1000),
+                step_ms=rewards.STEP_MS, positions=json.loads(game['positions']),
+                hit_turns=[i for i in range(rewards.ROUND_COUNT) if game['hits'] & (1 << i)],
+            )
+        game_id = data.get('game_id')
+        if not rewards.token(game_id):
+            abort(400)
+        game = connection.execute('SELECT * FROM reward_games WHERE id=?', (game_id,)).fetchone()
+        if not game or (game['seat'] != TEACHER_TEST_SEAT and game['reset_id'] != reset_id and not game['finished']):
+            return jsonify(error='這場遊戲已失效，請回到關卡結果。'), 410
+        if action == 'hit':
+            turn, hole = data.get('turn'), data.get('hole')
+            if type(turn) is not int or type(hole) is not int:
+                abort(400)
+            return jsonify(accepted=rewards.record_hit(connection, game, turn, hole, now))
+        if not game['finished']:
+            remaining = game['starts'] + rewards.PLAY_SECONDS - now
+            if remaining > 0:
+                return jsonify(wait_ms=round(remaining * 1000) + 50)
+            game = rewards.finish_game(connection, game)
+        return jsonify(rewards.game_result(connection, game))
+
+
+@app.post('/admin/rewards/redeem')
+def redeem_reward():
+    if not teacher_signed_in():
+        abort(401)
+    verify_teacher_form()
+    seat = request.form.get('seat', type=int)
+    if seat not in range(1, STUDENT_SEAT_LIMIT + 1):
+        abort(400)
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        success = rewards.redeem_tickets(connection, seat, request.form.get('first_game'))
+    return redirect(url_for('admin', mode='rewards', seat=seat, redeemed=int(success)), code=303)
 
 
 @app.get('/mixed')
@@ -467,6 +535,8 @@ def teacher_records():
         return teacher_sentence_records(seat, page)
     if request.args.get('mode') == 'mixed':
         return teacher_mixed_records(seat, page)
+    if request.args.get('mode') == 'rewards':
+        return teacher_reward_records(seat)
     clause, parameters = ('AND seat=?', (seat,)) if seat is not None else ('', ())
     with database() as connection:
         connection.execute('BEGIN')
@@ -517,6 +587,26 @@ def teacher_records():
                            seat=seat, page=page, has_next=len(records) > 25, mode='skills',
                            overview=overview, chart=chart, student_url=STUDENT_SITE_URL,
                            csrf_token=session['teacher_csrf'])
+
+
+def teacher_reward_records(seat):
+    rows = {number: [] for number in range(1, STUDENT_SEAT_LIMIT + 1) if seat in (None, number)}
+    with database() as connection:
+        tickets = connection.execute(
+            'SELECT t.*, g.redeemed, r.hits FROM reward_tickets t '
+            'JOIN reward_games r ON r.id=t.game_id LEFT JOIN reward_gifts g ON g.id=t.gift_id '
+            'WHERE t.seat BETWEEN 1 AND ? AND (? IS NULL OR t.seat=?) ORDER BY t.earned, t.rowid',
+            (STUDENT_SEAT_LIMIT, seat, seat),
+        ).fetchall()
+    for ticket in tickets:
+        rows[ticket['seat']].append(dict(
+            stage=rewards.STAGE_LABELS[ticket['stage']], score=ticket['hits'].bit_count(),
+            at=taipei_time(ticket['earned']), redeemed=taipei_time(ticket['redeemed']),
+            game_id=ticket['game_id'],
+        ))
+    return render_template('admin.html', mode='rewards', rows=rows, seat=seat,
+                           ticket_goal=rewards.TICKET_GOAL, redeemed=request.args.get('redeemed'),
+                           student_url=STUDENT_SITE_URL, csrf_token=session['teacher_csrf'])
 
 
 def teacher_sentence_records(seat, page):

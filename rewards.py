@@ -1,0 +1,176 @@
+import json
+import random
+import re
+import secrets
+import time
+
+from mixed_exam import EXAM_SIZE, SKILLS
+from sentence_scores import QUESTION_COUNT, STAGE_NAMES
+
+PLAY_SECONDS = 20
+HIT_GOAL = 20
+TICKET_GOAL = 5
+UNLOCK_SCORE = 80
+STEP_MS = 700
+HOLE_COUNT = 9
+ROUND_COUNT = (PLAY_SECONDS * 1000 + STEP_MS - 1) // STEP_MS
+STAGE_LABELS = {
+    **{f'skills:{stage}': label for stage, label in SKILLS.items()},
+    **{f'sentences:{index}': label for index, label in enumerate(STAGE_NAMES)},
+    'mixed:all': '綜合測驗',
+}
+
+
+def create_reward_tables(db):
+    db.execute('''
+        CREATE TABLE IF NOT EXISTS reward_games (
+            id TEXT PRIMARY KEY,
+            attempt TEXT NOT NULL,
+            stage TEXT NOT NULL,
+            seat INTEGER NOT NULL,
+            reset_id INTEGER NOT NULL,
+            starts REAL NOT NULL,
+            positions TEXT NOT NULL,
+            hits INTEGER NOT NULL DEFAULT 0,
+            finished INTEGER NOT NULL DEFAULT 0,
+            earned INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(attempt, stage)
+        )
+    ''')
+    db.execute('''
+        CREATE TABLE IF NOT EXISTS reward_gifts (
+            id INTEGER PRIMARY KEY,
+            seat INTEGER NOT NULL,
+            redeemed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    db.execute('''
+        CREATE TABLE IF NOT EXISTS reward_tickets (
+            seat INTEGER NOT NULL,
+            stage TEXT NOT NULL,
+            game_id TEXT PRIMARY KEY,
+            earned TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            gift_id INTEGER
+        )
+    ''')
+    db.execute('CREATE INDEX IF NOT EXISTS reward_tickets_seat ON reward_tickets(seat)')
+
+
+def token(value):
+    return isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_-]{32}', value)
+
+
+def eligible_attempt(db, data, reset_id, cutoff, test_seat, skill_size):
+    source, category, stage = data.get('id'), data.get('kind'), data.get('stage')
+    if not token(source) or not isinstance(stage, str):
+        return None
+    key = f'{category}:{stage}'
+    if key not in STAGE_LABELS:
+        return None
+    if category == 'skills':
+        row = db.execute('SELECT rowid, seat, answers FROM runs WHERE id=?', (source,)).fetchone()
+        if not row or (row['seat'] != test_seat and row['rowid'] <= cutoff):
+            return None
+        answers = [answer for name, answer in json.loads(row['answers']).items() if name.startswith(stage + '-')]
+        expected = skill_size
+    elif category == 'sentences':
+        round_id = data.get('round')
+        if not isinstance(round_id, str) or not re.fullmatch(r'[a-f0-9-]{36}', round_id):
+            return None
+        row = db.execute(
+            'SELECT s.seat, s.reset_id, r.answers FROM sentence_sessions s '
+            'JOIN sentence_results r ON s.id=r.session_id WHERE s.id=? AND r.round_id=? AND r.stage=?',
+            (source, round_id, int(stage)),
+        ).fetchone()
+        if not row or (row['seat'] != test_seat and row['reset_id'] != reset_id):
+            return None
+        source += ':' + round_id
+        answers = [item for item in json.loads(row['answers']) if item['value']]
+        expected = QUESTION_COUNT
+    else:
+        row = db.execute('SELECT seat, reset_id, answers, deadline FROM mixed_exams WHERE id=?', (source,)).fetchone()
+        if not row or (row['seat'] != test_seat and row['reset_id'] != reset_id):
+            return None
+        answers = json.loads(row['answers'])
+        expected = EXAM_SIZE
+        if row['deadline'] <= time.time():
+            answers += [{}] * (expected - len(answers))
+    if len(answers) != expected or 100 * sum(bool(answer.get('correct')) for answer in answers) < UNLOCK_SCORE * expected:
+        return None
+    return source, key, row['seat']
+
+
+def get_or_create_game(db, attempt, stage, seat, reset_id):
+    existing = db.execute('SELECT * FROM reward_games WHERE attempt=? AND stage=?', (attempt, stage)).fetchone()
+    if existing:
+        return existing
+    positions = [random.randrange(HOLE_COUNT)]
+    for _ in range(ROUND_COUNT - 1):
+        next_hole = random.randrange(HOLE_COUNT - 1)
+        positions.append(next_hole + (next_hole >= positions[-1]))
+    game_id = secrets.token_urlsafe(24)
+    db.execute(
+        'INSERT INTO reward_games(id, attempt, stage, seat, reset_id, starts, positions) VALUES (?,?,?,?,?,?,?)',
+        (game_id, attempt, stage, seat, reset_id, time.time() + 1, json.dumps(positions)),
+    )
+    return db.execute('SELECT * FROM reward_games WHERE id=?', (game_id,)).fetchone()
+
+
+def player_summary(db, game):
+    tickets = db.execute(
+        'SELECT stage FROM reward_tickets WHERE seat=? AND gift_id IS NULL ORDER BY earned, rowid',
+        (game['seat'],),
+    ).fetchall()
+    stages = list(dict.fromkeys(STAGE_LABELS[ticket['stage']] for ticket in tickets))
+    return {
+        'count': len(stages),
+        'ticket_count': len(tickets),
+        'stages': stages,
+    }
+
+
+def game_result(db, game):
+    return dict(done=True, score=game['hits'].bit_count(), earned=bool(game['earned']),
+                stage=STAGE_LABELS[game['stage']], **player_summary(db, game))
+
+
+def record_hit(db, game, turn, hole, arrival):
+    if not 0 <= turn < ROUND_COUNT or not 0 <= hole < HOLE_COUNT or game['finished']:
+        return False
+    elapsed = (arrival - game['starts']) * 1000
+    # Allow transport and clock estimation jitter. The target still counts only once.
+    if not turn * STEP_MS - 120 <= elapsed <= min((turn + 1) * STEP_MS, PLAY_SECONDS * 1000) + 650:
+        return False
+    if json.loads(game['positions'])[turn] != hole:
+        return False
+    db.execute('UPDATE reward_games SET hits=hits | ? WHERE id=?', (1 << turn, game['id']))
+    return True
+
+
+def finish_game(db, game):
+    earned = False
+    if game['hits'].bit_count() >= HIT_GOAL:
+        earned = db.execute(
+            'INSERT OR IGNORE INTO reward_tickets(seat, stage, game_id) VALUES(?,?,?)',
+            (game['seat'], game['stage'], game['id']),
+        ).rowcount == 1
+    db.execute('UPDATE reward_games SET finished=1, earned=? WHERE id=?', (earned, game['id']))
+    return db.execute('SELECT * FROM reward_games WHERE id=?', (game['id'],)).fetchone()
+
+
+def redeem_tickets(db, seat, first_game):
+    unused = db.execute(
+        'SELECT game_id FROM (SELECT game_id, earned, rowid, '
+        'ROW_NUMBER() OVER (PARTITION BY stage ORDER BY earned, rowid) AS stage_order '
+        'FROM reward_tickets WHERE seat=? AND gift_id IS NULL) '
+        'WHERE stage_order=1 ORDER BY earned, rowid LIMIT ?',
+        (seat, TICKET_GOAL),
+    ).fetchall()
+    if len(unused) != TICKET_GOAL or unused[0]['game_id'] != first_game:
+        return False
+    gift_id = db.execute('INSERT INTO reward_gifts(seat) VALUES(?)', (seat,)).lastrowid
+    db.executemany(
+        'UPDATE reward_tickets SET gift_id=? WHERE game_id=?',
+        [(gift_id, row['game_id']) for row in unused],
+    )
+    return True
