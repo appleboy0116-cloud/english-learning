@@ -39,6 +39,8 @@ TEACHER_TEST_SEAT = STUDENT_SEAT_LIMIT + 1
 STAGE_TIME_LIMITS_MS = {'listen': 8000, 'speak': 8000, 'read': 10000, 'write': 15000}
 QUESTIONS_PER_STAGE = 10
 TOTAL_QUESTIONS = len(STAGES) * QUESTIONS_PER_STAGE
+PRACTICE_IDLE_SECONDS = 180
+TAIPEI = ZoneInfo('Asia/Taipei')
 
 
 @contextmanager
@@ -102,6 +104,14 @@ def database():
         connection.execute(
             'CREATE INDEX IF NOT EXISTS mixed_exams_reset_seat ON mixed_exams(reset_id, seat)'
         )
+        connection.execute('''
+            CREATE TABLE IF NOT EXISTS practice_activity (
+                kind TEXT NOT NULL,
+                attempt_id TEXT NOT NULL,
+                last_answer INTEGER NOT NULL,
+                PRIMARY KEY (kind, attempt_id)
+            )
+        ''')
         rewards.create_reward_tables(connection)
         with connection:
             yield connection
@@ -114,6 +124,15 @@ def practice_reset(connection):
         'SELECT id, through_run FROM practice_resets ORDER BY id DESC LIMIT 1'
     ).fetchone()
     return (row['id'], row['through_run']) if row else (0, 0)
+
+
+def record_practice_activity(connection, kind, attempt_id, answered_at):
+    connection.execute(
+        'INSERT INTO practice_activity(kind, attempt_id, last_answer) VALUES (?,?,?) '
+        'ON CONFLICT(kind, attempt_id) DO UPDATE SET '
+        'last_answer=MAX(practice_activity.last_answer, excluded.last_answer)',
+        (kind, attempt_id, answered_at),
+    )
 
 
 @app.after_request
@@ -242,6 +261,8 @@ def answer():
             'UPDATE runs SET answers=?, finished=CASE WHEN ?=? THEN CURRENT_TIMESTAMP ELSE finished END WHERE id=?',
             (json.dumps(answers, ensure_ascii=False), len(answers), TOTAL_QUESTIONS, run['id']),
         )
+        if value:
+            record_practice_activity(connection, 'skills', run_id, int(time.time()))
     return jsonify(result)
 
 
@@ -385,6 +406,8 @@ def mixed_exam_state():
                     'UPDATE mixed_exams SET answers=? WHERE id=?',
                     (json.dumps(answers, ensure_ascii=False), exam_id),
                 )
+                if value:
+                    record_practice_activity(connection, 'mixed', exam_id, int(time.time()))
     return jsonify(mixed_snapshot(exam['seat'], exam['deadline'], questions, answers))
 
 
@@ -431,7 +454,8 @@ def save_sentence_result():
         if attempt['seat'] != TEACHER_TEST_SEAT and attempt['reset_id'] != reset_id:
             abort(410)
         # Keep a retry window for answers queued while the student was offline.
-        if time.time() - attempt['started'] > 24 * 60 * 60:
+        now = int(time.time())
+        if now - attempt['started'] > 24 * 60 * 60:
             abort(410)
         previous = connection.execute(
             'SELECT stage, question_ids, answers FROM sentence_results WHERE session_id=? AND round_id=?',
@@ -451,6 +475,11 @@ def save_sentence_result():
             'answers=excluded.answers, updated=CURRENT_TIMESTAMP',
             (session_id, round_id, stage, ids_json, json.dumps(answers, ensure_ascii=False)),
         )
+        elapsed = data.get('answered_ms')
+        answered_at = now
+        if type(elapsed) is int and 0 <= elapsed <= DURATION_SECONDS * 1000:
+            answered_at = min(now, attempt['started'] + elapsed // 1000)
+        record_practice_activity(connection, 'sentences', session_id, answered_at)
     return jsonify(saved=True)
 
 
@@ -512,8 +541,31 @@ def taipei_time(value):
     if not value:
         return ''
     return datetime.fromisoformat(value).replace(tzinfo=timezone.utc).astimezone(
-        ZoneInfo('Asia/Taipei')
+        TAIPEI
     ).strftime('%m/%d %H:%M')
+
+
+def practice_times(started, last_answer, has_answers, now):
+    def timestamp(value):
+        return datetime.fromisoformat(value).replace(tzinfo=timezone.utc).timestamp() if isinstance(value, str) else value
+
+    def display(value):
+        return datetime.fromtimestamp(value, TAIPEI).strftime('%Y/%m/%d %H:%M:%S')
+
+    last = timestamp(last_answer)
+    idle_end = last + PRACTICE_IDLE_SECONDS if last is not None else None
+    return {
+        'started': display(timestamp(started)) if started else '未留存時間',
+        'end': display(idle_end) if idle_end is not None and now >= idle_end else None,
+        'end_status': '作答中' if last is not None else '未留存末次作答時間' if has_answers else '尚未作答',
+    }
+
+
+def skill_practice_times(record, answers, now):
+    final_answer = next(reversed(answers.values()), {})
+    recorded_end = record['finished'] if final_answer.get('value') or final_answer.get('correct') else None
+    has_answers = any(item.get('value') or item.get('correct') for item in answers.values())
+    return practice_times(record['started'], record['last_answer'] or recorded_end, has_answers, now)
 
 
 def score_metrics(items, possible):
@@ -546,14 +598,19 @@ def teacher_records():
             (cutoff, STUDENT_SEAT_LIMIT),
         )}
         records = connection.execute(
-            f'SELECT * FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? {clause} ORDER BY rowid DESC LIMIT 26 OFFSET ?',
+            'SELECT runs.*, a.last_answer FROM runs LEFT JOIN practice_activity a '
+            "ON a.kind='skills' AND a.attempt_id=runs.id "
+            f'WHERE runs.rowid>? AND seat BETWEEN 1 AND ? {clause} ORDER BY runs.rowid DESC LIMIT 26 OFFSET ?',
             (cutoff, STUDENT_SEAT_LIMIT, *parameters, (page - 1) * 25),
         ).fetchall()
         latest = connection.execute(
-            'SELECT seat, started, finished, answers FROM runs WHERE rowid IN ('
+            'SELECT seat, started, finished, answers, a.last_answer FROM runs '
+            "LEFT JOIN practice_activity a ON a.kind='skills' AND a.attempt_id=runs.id "
+            'WHERE runs.rowid IN ('
             f'SELECT MAX(rowid) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? {clause} GROUP BY seat)',
             (cutoff, STUDENT_SEAT_LIMIT, *parameters),
         ).fetchall()
+    now = time.time()
     overview = {}
     for record in latest:
         answers = json.loads(record['answers'])
@@ -561,7 +618,7 @@ def teacher_records():
             'answered': len(answers),
             'correct': sum(bool(answer['correct']) for answer in answers.values()),
             'completed': bool(record['finished']),
-            'started': taipei_time(record['started']),
+            **skill_practice_times(record, answers, now),
         }
     rows = []
     for record in records[:25]:
@@ -569,8 +626,8 @@ def teacher_records():
         groups = {stage: [answers[f'{stage}-{n}'] for n in range(QUESTIONS_PER_STAGE)
                           if f'{stage}-{n}' in answers] for stage in STAGES}
         rows.append({
-            'seat': record['seat'], 'started': taipei_time(record['started']),
-            'finished': taipei_time(record['finished']),
+            'seat': record['seat'], 'finished': bool(record['finished']),
+            **skill_practice_times(record, answers, now),
             'answered': len(answers), 'groups': groups,
             'metrics': {stage: score_metrics(items, QUESTIONS_PER_STAGE) for stage, items in groups.items()},
             'timeouts': sum(bool(item.get('timeout')) for item in answers.values()),
@@ -616,7 +673,8 @@ def teacher_sentence_records(seat, page):
         connection.execute('BEGIN')
         reset_id, _ = practice_reset(connection)
         active = (
-            'FROM sentence_results r JOIN sentence_sessions s ON s.id=r.session_id '
+            'FROM sentence_sessions s LEFT JOIN sentence_results r ON s.id=r.session_id '
+            "LEFT JOIN practice_activity a ON a.kind='sentences' AND a.attempt_id=s.id "
             'WHERE s.reset_id=? AND s.seat BETWEEN 1 AND ?'
         )
         scope = (reset_id, STUDENT_SEAT_LIMIT)
@@ -624,14 +682,17 @@ def teacher_sentence_records(seat, page):
             f'SELECT s.seat, COUNT(*) AS count {active} GROUP BY s.seat', scope
         )}
         records = connection.execute(
-            f'SELECT s.seat, r.stage, r.answers, r.updated {active} {seat_filter} '
-            'ORDER BY r.updated DESC, r.rowid DESC LIMIT 26 OFFSET ?',
+            'SELECT s.seat, s.started, r.stage, r.answers, a.last_answer, '
+            '(SELECT MAX(updated) FROM sentence_results WHERE session_id=s.id) AS legacy_last '
+            f'{active} {seat_filter} '
+            'ORDER BY COALESCE(r.updated, datetime(s.started, \'unixepoch\')) DESC, s.rowid DESC, r.rowid DESC '
+            'LIMIT 26 OFFSET ?',
             (*scope, *seat_params, (page - 1) * 25),
         ).fetchall()
         latest = connection.execute(
             f'SELECT stage, answers FROM (SELECT r.stage, r.answers, ROW_NUMBER() OVER ('
             f'PARTITION BY s.seat, r.stage ORDER BY r.updated DESC, r.rowid DESC) AS rank '
-            f'{active} {seat_filter}) WHERE rank=1',
+            f'{active} {seat_filter} AND r.round_id IS NOT NULL) WHERE rank=1',
             (*scope, *seat_params),
         ).fetchall()
     by_stage = {stage: [] for stage in range(len(STAGE_NAMES))}
@@ -644,12 +705,13 @@ def teacher_sentence_records(seat, page):
         for stage, attempts in by_stage.items() if attempts
     }
     rows = []
+    now = time.time()
     for record in records[:25]:
-        items = json.loads(record['answers'])
+        items = json.loads(record['answers']) if record['answers'] else []
         rows.append({
-            'seat': record['seat'], 'title': STAGE_NAMES[record['stage']],
-            'updated': taipei_time(record['updated']), 'items': items,
-            'metrics': score_metrics(items, QUESTION_COUNT),
+            'seat': record['seat'], 'title': STAGE_NAMES[record['stage']] if items else '尚未作答',
+            **practice_times(record['started'], record['last_answer'] or record['legacy_last'], bool(items), now),
+            'items': items, 'metrics': score_metrics(items, QUESTION_COUNT) if items else None,
         })
     return render_template('admin.html', mode='sentences', rows=rows, totals=totals,
                            seat=seat, page=page, has_next=len(records) > 25,
@@ -668,7 +730,8 @@ def teacher_mixed_records(seat, page):
             f'SELECT seat, COUNT(*) AS count {active} GROUP BY seat', scope
         )}
         records = connection.execute(
-            f'SELECT * {active} {seat_filter} ORDER BY rowid DESC LIMIT 26 OFFSET ?',
+            f'SELECT *, (SELECT last_answer FROM practice_activity WHERE kind=\'mixed\' '
+            f'AND attempt_id=mixed_exams.id) AS last_answer {active} {seat_filter} ORDER BY rowid DESC LIMIT 26 OFFSET ?',
             (*filters, (page - 1) * 25),
         ).fetchall()
         latest = connection.execute(
@@ -679,9 +742,11 @@ def teacher_mixed_records(seat, page):
     rows = []
     for record in records[:25]:
         questions, answers = json.loads(record['questions']), json.loads(record['answers'])
-        status = '已完成' if len(answers) == EXAM_SIZE else '已截止' if now >= record['deadline'] else '作答中'
-        rows.append(dict(seat=record['seat'], title=status, updated=taipei_time(record['started']),
-                         items=exam_details(questions, answers), metrics=score_metrics(answers, EXAM_SIZE)))
+        has_answers = any(item.get('value') or item.get('correct') for item in answers)
+        status = '已完成' if len(answers) == EXAM_SIZE else '已截止' if now >= record['deadline'] else '綜合測驗'
+        rows.append(dict(seat=record['seat'], title=status, items=exam_details(questions, answers),
+                         metrics=score_metrics(answers, EXAM_SIZE),
+                         **practice_times(record['started'], record['last_answer'], has_answers, now)))
     chart = {'綜合測驗': score_metrics(
         [item for row in latest for item in json.loads(row['answers'])], len(latest) * EXAM_SIZE,
     )} if latest else {}
@@ -719,7 +784,7 @@ def reset_teacher_records():
             (cutoff, STUDENT_SEAT_LIMIT),
         ).fetchone()[0]
         count += connection.execute(
-            'SELECT COUNT(*) FROM sentence_results r JOIN sentence_sessions s ON s.id=r.session_id '
+            'SELECT COUNT(*) FROM sentence_sessions s LEFT JOIN sentence_results r ON s.id=r.session_id '
             'WHERE s.reset_id=? AND s.seat BETWEEN 1 AND ?', (reset_id, STUDENT_SEAT_LIMIT),
         ).fetchone()[0]
         count += connection.execute(

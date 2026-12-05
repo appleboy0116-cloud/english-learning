@@ -165,7 +165,8 @@ async function syncScores(){
 function queueScore(index,round){
  if(!state.sessionId || !round.id)return;
  outbox[round.id]={session_id:state.sessionId,round_id:round.id,stage:index,
-   ids:round.ids,answers:round.answers.map(item=>item.value)};
+   ids:round.ids,answers:round.answers.map(item=>item.value),
+   answered_ms:Math.max(0,Date.now()-(state.deadline-limit))};
  saveOutbox();
  syncScores();
 }

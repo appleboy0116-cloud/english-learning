@@ -1,4 +1,8 @@
 <!doctype html>
+{% macro practice_clock(record) %}
+  <span>開始 {{ record.started }}</span>
+  <span>結束 {{ record.end or record.end_status }}</span>
+{% endmacro %}
 {% macro score_bars(metric) %}
 <div class="score-bars">
   <label>答對題數 <strong>{{ metric.correct }}/{{ metric.possible }} 題</strong>
@@ -111,7 +115,7 @@
         {% endfor %}
       </section>
     {% else %}
-      <p class="muted">依座號查看練習次數與每次作答。時間為臺灣時間。</p>
+      <p class="muted">時間為臺灣時間。停止作答滿 3 分鐘時，結束時間會顯示為最後一次作答加 3 分鐘。{% if mode == 'sentences' %}句型題型共用當輪練習的開始與結束時間。{% endif %}</p>
       <p><a href="/admin/reset">重置所有練習</a></p>
       <nav class="seat-filter" aria-label="練習類別">
         <a href="{{ url_for('admin', seat=seat) }}"{% if mode == 'skills' %} aria-current="true"{% endif %}>聽說讀寫</a>
@@ -141,10 +145,10 @@
           {% set progress = overview.get(number) %}
           <section class="panel">
             <h3><a href="{{ url_for('admin', seat=number) }}">{{ number }} 號</a></h3>
-            <p>{{ totals.get(number, 0) }} 次練習・{{ '已完成' if progress and progress.completed else '練習中' if progress else '尚未練習' }}</p>
+            <p>{{ totals.get(number, 0) }} 次練習・{{ '已完成' if progress and progress.completed else '已結束' if progress and progress.end else progress.end_status if progress else '尚未練習' }}</p>
             {% if progress %}
             <p>已作答 {{ progress.answered }}/40 題・答對 {{ progress.correct }} 題<br>
-              <span class="muted">最近開始於 {{ progress.started }}</span></p>
+              開始 {{ progress.started }}<br>結束 {{ progress.end or progress.end_status }}</p>
             {% endif %}
           </section>
           {% endfor %}
@@ -157,9 +161,10 @@
         <details class="record">
           {% if mode in ('sentences', 'mixed') %}
           <summary>
-            <strong>{{ row.seat }} 號</strong><span>{{ row.title }}</span><span>{{ row.updated }}</span>
-            <span>{{ '%g'|format(row.metrics.score) }}/100 分</span>
+            <strong>{{ row.seat }} 號</strong><span>{{ row.title }}</span>{{ practice_clock(row) }}
+            {% if row.metrics %}<span>{{ '%g'|format(row.metrics.score) }}/100 分</span>{% endif %}
           </summary>
+          {% if row.metrics %}
           {{ score_bars(row.metrics) }}
           <ol>
             {% for item in row["items"] %}
@@ -171,14 +176,15 @@
             </li>
             {% endfor %}
           </ol>
+          {% endif %}
           {% else %}
           <summary>
             <strong>{{ row.seat }} 號</strong>
-            <span>{{ row.started }}</span>
+            {{ practice_clock(row) }}
             <span>{{ row.answered }}/40 題</span>
             <span>{{ '已完成' if row.finished else '未完成' }}</span>
           </summary>
-          <p class="muted">逾時 {{ row.timeouts }} 題{% if row.finished %}・完成於 {{ row.finished }}{% endif %}</p>
+          <p class="muted">逾時 {{ row.timeouts }} 題</p>
           <div class="record-grid">
             {% for stage, title in stages.items() %}
               <section>
