@@ -28,17 +28,27 @@
 .mole-hole:disabled { opacity: 1; }
 .mole-dirt { position: absolute; inset: auto 10% 10%; height: 23%; border-radius: 50%; background: #132c24; }
 .mole-hole.is-up { background: #f6da87; border-color: #fdf1b5; }
-.mole-hole.is-up::after {
+.mole-hole:is(.is-up, .is-hit)::after {
   content: '';
   position: absolute;
   inset: 4% 10% 8%;
-  background: url('/static/reward-mole.webp') center bottom / contain no-repeat;
-  animation: mole-rise .1s ease-out;
+  background: center bottom / contain no-repeat;
 }
+.mole-hole.is-up::after { background-image: url('/static/reward-mole.webp'); animation: mole-rise .1s ease-out; }
 .mole-hole.is-up .mole-dirt { background: #704828; }
-.mole-hole.is-hit { background: #37694e; }
+.mole-hole.is-hit { background: #65844e; }
+.mole-hole.is-hit::after { background-image: url('/static/reward-mole-dizzy.webp'); animation: mole-daze .25s ease-out; }
 .mole-preload { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#mole-hammer {
+  position: fixed; width: 48px; height: 48px; z-index: 5; pointer-events: none;
+  margin: -19.5px 0 0 -10.5px; transform-origin: 10.5px 19.5px;
+}
+@media (any-pointer: fine) {
+  .mole-board .mole-hole:not(:disabled) { cursor: url('/static/reward-hammer.png') 7 13, pointer; }
+  .mole-board.is-swinging .mole-hole:not(:disabled) { cursor: none; }
+}
 @keyframes mole-rise { from { transform: translateY(12%); } to { transform: translateY(0); } }
+@keyframes mole-daze { 0% { transform: scale(.94) rotate(-5deg); } 55% { transform: rotate(3deg); } }
 .mole-start, .mole-back { min-height: 2.75rem; padding: .55rem 1.1rem; border-radius: .7rem; font-weight: 800; }
 .mole-start { background: var(--gold); color: #18392d; border: 1px solid var(--gold); }
 .mole-back { border: 1px solid #a1ba9e; background: transparent; color: #fff9e8; }
@@ -46,4 +56,4 @@
 .mole-result { background: #fff3cd; color: #17362e; border-radius: .8rem; padding: .9rem; margin-bottom: .7rem; }
 .mole-result p { margin-bottom: 0; overflow-wrap: anywhere; }
 .mole-note { font-size: .875rem; margin: .85rem 0 0; }
-@media (prefers-reduced-motion: reduce) { .mole-hole.is-up::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mole-hole:is(.is-up, .is-hit)::after { animation: none; } }

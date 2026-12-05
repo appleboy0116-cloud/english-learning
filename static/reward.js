@@ -3,6 +3,9 @@
 const byId = id => document.getElementById(id);
 const game = document.querySelector('.mole-game');
 const holes = [...document.querySelectorAll('.mole-hole')];
+const board = document.querySelector('.mole-board');
+const hammer = byId('mole-hammer');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const status = byId('mole-status');
 const startButton = byId('mole-start');
 const duration = Number(game.dataset.duration);
@@ -15,6 +18,7 @@ let startAt;
 let activeTurn = -1;
 let tick;
 let ending = false;
+let swing;
 const hitTurns = new Set();
 const usedTurns = new Set();
 
@@ -36,8 +40,8 @@ function showTurn(turn) {
   holes.forEach((hole, index) => {
     const up = turn >= 0 && index === state.positions[turn] && !usedTurns.has(turn);
     hole.classList.toggle('is-up', up);
-    hole.classList.toggle('is-hit', turn >= 0 && index === state.positions[turn] && usedTurns.has(turn));
-    hole.setAttribute('aria-label', (index + 1) + ' 號洞' + (up ? '，地鼠出現' : ''));
+    const hint = up ? '，地鼠出現' : hole.classList.contains('is-hit') ? '，地鼠暈倒' : '';
+    hole.setAttribute('aria-label', (index + 1) + ' 號洞' + hint);
     hole.disabled = turn < 0;
   });
 }
@@ -46,14 +50,42 @@ function drawScore() {
   byId('mole-score').textContent = hitTurns.size;
 }
 
-function hit(hole) {
+function swingHammer(hole, event) {
+  const rect = holes[hole].getBoundingClientRect();
+  const x = event?.detail ? event.clientX : rect.left + rect.width / 2;
+  const y = event?.detail ? event.clientY : rect.top + rect.height / 2;
+  hammer.style.left = x + 'px';
+  hammer.style.top = y + 'px';
+  if (swing) swing.cancel();
+  hammer.hidden = false;
+  board.classList.add('is-swinging');
+  const poses = reducedMotion.matches
+    ? [{opacity: 1}, {opacity: 1}]
+    : [{transform: 'rotate(-36deg)'}, {transform: 'rotate(12deg)', offset: .35}, {opacity: 0, transform: 'rotate(0deg)'}];
+  swing = hammer.animate(poses, {duration: 230, easing: 'ease-out'});
+  swing.onfinish = () => {
+    hammer.hidden = true;
+    board.classList.remove('is-swinging');
+  };
+}
+
+function hit(hole, event) {
   if (!state || ending || activeTurn < 0) return;
-  const currentTurn = Math.floor((performance.now() - startAt) / state.step_ms);
-  if (currentTurn !== activeTurn || performance.now() - startAt >= duration ||
+  const elapsed = performance.now() - startAt;
+  if (elapsed >= duration) return;
+  swingHammer(hole, event);
+  const currentTurn = Math.floor(elapsed / state.step_ms);
+  if (currentTurn !== activeTurn ||
       state.positions[activeTurn] !== hole || usedTurns.has(activeTurn)) return;
   const turn = activeTurn;
   usedTurns.add(turn);
+  const target = holes[hole];
+  target.classList.add('is-hit');
   showTurn(turn);
+  setTimeout(() => {
+    target.classList.remove('is-hit');
+    if (!target.classList.contains('is-up')) target.setAttribute('aria-label', (hole + 1) + ' 號洞');
+  }, 420);
   const request = play('hit', {game_id: state.game_id, turn, hole})
     .then(({data}) => {
       if (data.accepted) {
@@ -153,7 +185,7 @@ startButton.addEventListener('click', async () => {
   }
 });
 
-holes.forEach((hole, index) => hole.addEventListener('click', () => hit(index)));
+holes.forEach((hole, index) => hole.addEventListener('click', event => hit(index, event)));
 document.addEventListener('keydown', event => {
   if (!event.repeat && /^[1-9]$/.test(event.key)) hit(Number(event.key) - 1);
 });
