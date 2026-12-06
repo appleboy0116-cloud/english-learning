@@ -112,6 +112,24 @@ summary { cursor: pointer; font-weight: 750; }
 .reward-record { padding: .75rem 0; border-top: 1px solid var(--line); }
 .reward-record h3 small { font-size: .9rem; color: var(--muted); }
 .reward-record ul { margin: .55rem 0; padding-left: 1.2rem; }
+.admin-overview { margin: 1rem 0 1.2rem; }
+.admin-overview-seats { margin: .65rem 0; }
+.admin-overview-seats a { padding-inline: .65rem; }
+.admin-overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .65rem; }
+.admin-seat-summary { border: 1px solid var(--line); border-radius: .7rem; padding: .7rem; min-width: 0; scroll-margin-top: 1rem; }
+.admin-seat-summary:target { border-color: var(--green); }
+.admin-seat-summary h3 small { font-weight: 600; color: var(--muted); }
+.admin-seat-summary :is(dl, p) { margin: .3rem 0; }
+.admin-seat-summary dl { display: grid; gap: .25rem; font-size: .9rem; }
+.admin-seat-summary dl div { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr); gap: .3rem; }
+.admin-seat-summary dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.admin-seat-summary dd small { display: block; }
+.admin-end-time { background: var(--mint); border-radius: .4rem; padding: .3rem .2rem; }
+.admin-seat-tickets { font-weight: 700; }
+.ticket-ready { display: inline-block; background: #ffdf83; border-radius: .35rem; padding: 0 .4rem; font-size: .8rem; }
+.admin-updated { margin: .6rem 0 0; font-size: .85rem; }
+.record summary .practice-time { font-size: .9rem; font-variant-numeric: tabular-nums; }
+.record summary .practice-end { background: var(--mint); border-radius: .38rem; }
 .quiz-panel { max-width: 50rem; margin: 0 auto; }
 .quiz-heading { align-items: center; margin-bottom: 1.1rem; }
 .quiz-heading h2, .quiz-heading p { margin: 0; }

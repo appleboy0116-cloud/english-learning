@@ -143,19 +143,39 @@ def record_hit(db, game, turn, hole, arrival):
         return False
     if json.loads(game['positions'])[turn] != hole:
         return False
-    db.execute('UPDATE reward_games SET hits=hits | ? WHERE id=?', (1 << turn, game['id']))
+    hits = game['hits'] | (1 << turn)
+    db.execute('UPDATE reward_games SET hits=? WHERE id=?', (hits, game['id']))
+    if not game['earned'] and hits.bit_count() >= HIT_GOAL:
+        award_ticket(db, game)
     return True
 
 
+def award_ticket(db, game, earned=None):
+    db.execute(
+        'INSERT OR IGNORE INTO reward_tickets(seat, stage, game_id, earned) '
+        'VALUES(?,?,?,COALESCE(?, CURRENT_TIMESTAMP))',
+        (game['seat'], game['stage'], game['id'], earned),
+    )
+    db.execute('UPDATE reward_games SET earned=1 WHERE id=?', (game['id'],))
+
+
 def finish_game(db, game):
-    earned = False
     if game['hits'].bit_count() >= HIT_GOAL:
-        earned = db.execute(
-            'INSERT OR IGNORE INTO reward_tickets(seat, stage, game_id) VALUES(?,?,?)',
-            (game['seat'], game['stage'], game['id']),
-        ).rowcount == 1
-    db.execute('UPDATE reward_games SET finished=1, earned=? WHERE id=?', (earned, game['id']))
+        award_ticket(db, game)
+    db.execute('UPDATE reward_games SET finished=1 WHERE id=?', (game['id'],))
     return db.execute('SELECT * FROM reward_games WHERE id=?', (game['id'],)).fetchone()
+
+
+def recover_unissued_tickets(db, now):
+    games = db.execute(
+        "SELECT r.*, datetime(r.starts + ?, 'unixepoch') AS round_end FROM reward_games r "
+        'WHERE r.starts<=? AND r.hits>=? '
+        'AND NOT EXISTS (SELECT 1 FROM reward_tickets t WHERE t.game_id=r.id)',
+        (PLAY_SECONDS, now - PLAY_SECONDS - 1, (1 << HIT_GOAL) - 1),
+    ).fetchall()
+    for game in games:
+        if game['hits'].bit_count() >= HIT_GOAL:
+            award_ticket(db, game, game['round_end'])
 
 
 def redeem_tickets(db, seat, first_game):

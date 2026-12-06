@@ -556,8 +556,10 @@ def practice_times(started, last_answer, has_answers, now):
     idle_end = last + PRACTICE_IDLE_SECONDS if last is not None else None
     return {
         'started': display(timestamp(started)) if started else '未留存時間',
+        'last_answer': display(last) if last is not None else None,
         'end': display(idle_end) if idle_end is not None and now >= idle_end else None,
-        'end_status': '作答中' if last is not None else '未留存末次作答時間' if has_answers else '尚未作答',
+        'pending_end': display(idle_end) if idle_end is not None and now < idle_end else None,
+        'end_status': '等待滿 3 分鐘' if last is not None else '未留存末次作答時間' if has_answers else '尚未作答',
     }
 
 
@@ -581,14 +583,15 @@ def score_metrics(items, possible):
 def teacher_records():
     seat = request.args.get('seat', type=int)
     page = min(1_000_000, max(1, request.args.get('page', default=1, type=int)))
+    mode = request.args.get('mode')
+    if mode == 'rewards':
+        return teacher_reward_records(seat if seat in range(1, TEACHER_TEST_SEAT + 1) else None)
     if seat not in range(1, STUDENT_SEAT_LIMIT + 1):
         seat = None
-    if request.args.get('mode') == 'sentences':
+    if mode == 'sentences':
         return teacher_sentence_records(seat, page)
-    if request.args.get('mode') == 'mixed':
+    if mode == 'mixed':
         return teacher_mixed_records(seat, page)
-    if request.args.get('mode') == 'rewards':
-        return teacher_reward_records(seat)
     clause, parameters = ('AND seat=?', (seat,)) if seat is not None else ('', ())
     with database() as connection:
         connection.execute('BEGIN')
@@ -642,27 +645,87 @@ def teacher_records():
     } if latest_answers else {}
     return render_template('admin.html', rows=rows, stages=STAGES, totals=totals,
                            seat=seat, page=page, has_next=len(records) > 25, mode='skills',
-                           overview=overview, chart=chart, student_url=STUDENT_SITE_URL,
+                           overview=overview, class_summary=class_overview() if seat is None else None,
+                           chart=chart, student_url=STUDENT_SITE_URL,
                            csrf_token=session['teacher_csrf'])
 
 
-def teacher_reward_records(seat):
-    rows = {number: [] for number in range(1, STUDENT_SEAT_LIMIT + 1) if seat in (None, number)}
+@app.get('/admin/overview')
+def admin_overview():
+    if not teacher_signed_in():
+        abort(401)
+    return render_template('admin_overview.html', class_summary=class_overview())
+
+
+def class_overview():
+    now = time.time()
     with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        rewards.recover_unissued_tickets(connection, now)
+        reset_id, cutoff = practice_reset(connection)
+        records = connection.execute('''
+            SELECT 'skills' AS mode, s.seat, s.started, s.finished, s.answers,
+                   a.last_answer, NULL AS legacy_last, CAST(strftime('%s', s.started) AS INTEGER) AS start_order
+            FROM runs s LEFT JOIN practice_activity a ON a.kind='skills' AND a.attempt_id=s.id
+            WHERE s.rowid IN (SELECT MAX(rowid) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? GROUP BY seat)
+            UNION ALL
+            SELECT 'sentences', s.seat, s.started, NULL, NULL, a.last_answer,
+                   (SELECT MAX(updated) FROM sentence_results WHERE session_id=s.id), s.started
+            FROM sentence_sessions s LEFT JOIN practice_activity a ON a.kind='sentences' AND a.attempt_id=s.id
+            WHERE s.rowid IN (SELECT MAX(rowid) FROM sentence_sessions WHERE reset_id=? AND seat BETWEEN 1 AND ? GROUP BY seat)
+            UNION ALL
+            SELECT 'mixed', s.seat, s.started, NULL, s.answers, a.last_answer, NULL,
+                   CAST(strftime('%s', s.started) AS INTEGER)
+            FROM mixed_exams s LEFT JOIN practice_activity a ON a.kind='mixed' AND a.attempt_id=s.id
+            WHERE s.rowid IN (SELECT MAX(rowid) FROM mixed_exams WHERE reset_id=? AND seat BETWEEN 1 AND ? GROUP BY seat)
+            ORDER BY start_order DESC, mode ASC
+        ''', (cutoff, TEACHER_TEST_SEAT, reset_id, TEACHER_TEST_SEAT, reset_id, TEACHER_TEST_SEAT)).fetchall()
+        tickets = {row['seat']: row for row in connection.execute('''
+            SELECT seat, COUNT(*) AS total, SUM(gift_id IS NULL) AS available,
+                   COUNT(DISTINCT CASE WHEN gift_id IS NULL THEN stage END) AS stages
+            FROM reward_tickets WHERE seat BETWEEN 1 AND ? GROUP BY seat
+        ''', (TEACHER_TEST_SEAT,))}
+    latest = {}
+    for record in records:
+        mode, seat = record['mode'], record['seat']
+        if seat in latest:
+            continue
+        if mode == 'skills':
+            timing = skill_practice_times(record, json.loads(record['answers']), now)
+        else:
+            last_answer = record['last_answer'] or record['legacy_last']
+            has_answers = any(item.get('value') or item.get('correct') for item in json.loads(record['answers'] or '[]'))
+            timing = practice_times(record['started'], last_answer, has_answers, now)
+        latest[seat] = dict(mode=mode, **timing)
+    return {
+        'latest': latest, 'tickets': tickets, 'ticket_goal': rewards.TICKET_GOAL,
+        'seats': range(1, TEACHER_TEST_SEAT + 1), 'test_seat': TEACHER_TEST_SEAT,
+        'updated': datetime.fromtimestamp(now, TAIPEI).strftime('%H:%M:%S'),
+    }
+
+
+def teacher_reward_records(seat):
+    selected = (seat,) if seat else range(1, STUDENT_SEAT_LIMIT + 1)
+    rows = {number: [] for number in selected}
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        rewards.recover_unissued_tickets(connection, time.time())
         tickets = connection.execute(
             'SELECT t.*, g.redeemed, r.hits FROM reward_tickets t '
-            'JOIN reward_games r ON r.id=t.game_id LEFT JOIN reward_gifts g ON g.id=t.gift_id '
+            'LEFT JOIN reward_games r ON r.id=t.game_id LEFT JOIN reward_gifts g ON g.id=t.gift_id '
             'WHERE t.seat BETWEEN 1 AND ? AND (? IS NULL OR t.seat=?) ORDER BY t.earned, t.rowid',
-            (STUDENT_SEAT_LIMIT, seat, seat),
+            (TEACHER_TEST_SEAT if seat == TEACHER_TEST_SEAT else STUDENT_SEAT_LIMIT, seat, seat),
         ).fetchall()
     for ticket in tickets:
         rows[ticket['seat']].append(dict(
-            stage=rewards.STAGE_LABELS[ticket['stage']], score=ticket['hits'].bit_count(),
+            stage=rewards.STAGE_LABELS.get(ticket['stage'], ticket['stage']),
+            score=ticket['hits'].bit_count() if ticket['hits'] is not None else None,
             at=taipei_time(ticket['earned']), redeemed=taipei_time(ticket['redeemed']),
             game_id=ticket['game_id'],
         ))
     return render_template('admin.html', mode='rewards', rows=rows, seat=seat,
                            ticket_goal=rewards.TICKET_GOAL, redeemed=request.args.get('redeemed'),
+                           test_seat=TEACHER_TEST_SEAT,
                            student_url=STUDENT_SITE_URL, csrf_token=session['teacher_csrf'])
 
 

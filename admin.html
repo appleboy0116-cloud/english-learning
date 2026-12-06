@@ -1,7 +1,9 @@
 <!doctype html>
 {% macro practice_clock(record) %}
-  <span>開始 {{ record.started }}</span>
-  <span>結束 {{ record.end or record.end_status }}</span>
+  <span class="practice-time">開始 <strong>{{ record.started }}</strong></span>
+  <span class="practice-time practice-end">結束 <strong>{{ record.end or record.end_status }}</strong>
+    {% if record.pending_end %}<small>（預計 {{ record.pending_end }}）</small>{% endif %}
+  </span>
 {% endmacro %}
 {% macro score_bars(metric) %}
 <div class="score-bars">
@@ -25,6 +27,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>教師後台｜國一英語闖關</title>
   <link rel="stylesheet" href="{{ student_url|default('') ~ '/static/site.css' }}">
+  {% if class_summary %}<script src="/static/admin-overview.js" defer></script>{% endif %}
 </head>
 <body>
   <header class="topbar">
@@ -77,6 +80,7 @@
       <section class="panel">
         <h2>打地鼠兌獎紀錄</h2>
         <p>每份小禮物需用 {{ ticket_goal }} 個不同關卡的兌獎券，各核銷一張。</p>
+        {% if seat == test_seat %}<p class="muted">13 號為教師測試，可核對發券結果。</p>{% endif %}
         {% if redeemed == '1' %}<p role="status">已完成兌換並核銷 {{ ticket_goal }} 張兌獎券。</p>{% endif %}
         {% if redeemed == '0' %}<p class="status" role="status">兌獎券數量不足，或這筆兌換已處理。請確認最新紀錄。</p>{% endif %}
         <nav class="seat-filter" aria-label="依座號篩選">
@@ -84,22 +88,27 @@
           {% for number in range(1,13) %}
           <a href="{{ url_for('admin', mode='rewards', seat=number) }}"{% if seat == number %} aria-current="true"{% endif %}>{{ number }} 號</a>
           {% endfor %}
+          <a href="{{ url_for('admin', mode='rewards', seat=test_seat) }}"{% if seat == test_seat %} aria-current="true"{% endif %}>{{ test_seat }} 號教師測試</a>
         </nav>
         {% for number, tickets in rows.items() %}
           {% set unused = tickets | rejectattr('redeemed') | list %}
           {% set distinct = unused | map(attribute='stage') | unique | list | length %}
           <section class="reward-record">
-            <h3>{{ number }} 號 <small>{{ distinct }}／{{ ticket_goal }} 個關卡・{{ unused|length }} 張可用</small></h3>
+            <h3>{{ number }} 號</h3>
+            <p>已獲得 <strong>{{ tickets|length }}</strong> 張・可用 <strong>{{ unused|length }}</strong> 張・已核銷 {{ tickets|length - unused|length }} 張</p>
+            <p class="muted">兌換進度 {{ distinct }}／{{ ticket_goal }} 個不同關卡</p>
             {% if tickets %}
             <ul>
               {% for ticket in tickets %}
-              <li>{{ ticket.stage }}・擊中 {{ ticket.score }} 次・{{ ticket.at }}
+              <li>{{ ticket.stage }}{% if ticket.score is not none %}・擊中 {{ ticket.score }} 次{% endif %}・{{ ticket.at }}
                 {% if ticket.redeemed %}<span class="muted">（{{ ticket.redeemed }} 已兌換）</span>{% endif %}
               </li>
               {% endfor %}
             </ul>
+            {% else %}
+            <p class="muted">尚未獲得兌獎券。</p>
             {% endif %}
-            {% if distinct >= ticket_goal %}
+            {% if distinct >= ticket_goal and number != test_seat %}
               <details>
                 <summary>可兌換小禮物</summary>
                 <p>發放禮物後，請確認核銷最早取得的 {{ ticket_goal }} 個不同關卡的券，各一張。</p>
@@ -123,6 +132,7 @@
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}"{% if mode == 'mixed' %} aria-current="true"{% endif %}>綜合測驗</a>
         <a href="{{ url_for('admin', mode='rewards', seat=seat) }}">兌獎券</a>
       </nav>
+      {% if class_summary %}{% include 'admin_overview.html' %}{% endif %}
       <nav class="seat-filter" aria-label="依座號篩選">
         <a href="{{ url_for('admin', mode=mode) }}" {% if seat is none %}aria-current="true"{% endif %}>全部</a>
         {% for number in range(1, 13) %}

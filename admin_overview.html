@@ -1,0 +1,49 @@
+<section class="panel admin-overview" id="admin-overview" aria-labelledby="admin-overview-title">
+  <div class="section-heading">
+    <div>
+      <h2 id="admin-overview-title">作答時間與兌獎券總覽</h2>
+      <p class="muted">每個座號顯示最近一次練習。資料每 20 秒更新。</p>
+    </div>
+    <a class="secondary button-link" href="{{ url_for('admin', mode='rewards') }}">查看兌獎紀錄</a>
+  </div>
+  <nav class="seat-filter admin-overview-seats" aria-label="跳至座號">
+    {% for number in class_summary.seats %}
+    <a href="#overview-seat-{{ number }}">{{ number }}{% if number == class_summary.test_seat %} 號測試{% endif %}</a>
+    {% endfor %}
+  </nav>
+  <div id="admin-overview-data">
+    <div class="admin-overview-grid">
+      {% for number in class_summary.seats %}
+        {% set activity = class_summary.latest.get(number) %}
+        {% set ticket = class_summary.tickets.get(number) %}
+        {% set test = number == class_summary.test_seat %}
+        <article class="admin-seat-summary" id="overview-seat-{{ number }}">
+          <h3>{{ number }} 號{% if test %} <small>教師測試</small>{% endif %}</h3>
+          {% if activity %}
+          {% set category = {'skills':'聽說讀寫','sentences':'句型練習','mixed':'綜合測驗'}[activity.mode] %}
+          <p class="muted">
+            {% if test %}{{ category }}{% else %}<a href="{{ url_for('admin', mode=activity.mode, seat=number) }}">{{ category }}</a>{% endif %}
+          </p>
+          <dl>
+            <div><dt>開始時間</dt><dd>{{ activity.started }}</dd></div>
+            <div><dt>最後作答</dt><dd>{{ activity.last_answer or '—' }}</dd></div>
+            <div class="admin-end-time">
+              <dt>結束時間</dt>
+              <dd><strong>{{ activity.end or activity.end_status }}</strong>
+                {% if activity.pending_end %}<small>預計 {{ activity.pending_end }}</small>{% endif %}
+              </dd>
+            </div>
+          </dl>
+          {% else %}
+          <p class="muted">尚無練習紀錄</p>
+          {% endif %}
+          <p class="admin-seat-tickets">
+            <a href="{{ url_for('admin', mode='rewards', seat=number) }}">已獲 {{ ticket.total if ticket else 0 }} 張券・可用 {{ ticket.available if ticket else 0 }} 張</a>
+            {% if ticket and ticket.stages >= class_summary.ticket_goal and not test %}<strong class="ticket-ready">可兌換</strong>{% endif %}
+          </p>
+        </article>
+      {% endfor %}
+    </div>
+    <p class="admin-updated muted">更新於 {{ class_summary.updated }}（臺灣時間）</p>
+  </div>
+</section>
