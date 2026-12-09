@@ -18,6 +18,7 @@
     </div>
   </header>
   <main>
+    <a class="lesson-back text-link" href="{{ url_for('home') }}">返回課程首頁</a>
     {% set icons = {'listen':'🎧','speak':'🎙️','read':'📖','write':'✍️','sentences':'🧩','mixed':'🏆'} %}
     {% set hints = {'listen':'聽懂關鍵字','speak':'跟著示範開口說','read':'從句子找線索','write':'試試單字拼寫'} %}
     <section id="sign-in" class="launch">
@@ -40,7 +41,7 @@
           <a class="task-card tone-sentences" href="/static/sentences.html">
             <span class="task-icon" aria-hidden="true">{{ icons.sentences }}</span><span><strong>句型練習</strong><small>看懂句型再造句</small></span>
           </a>
-          <a class="task-card tone-mixed" href="/mixed">
+          <a class="task-card tone-mixed" href="{{ url_for('mixed_exam_page') }}">
             <span class="task-icon" aria-hidden="true">{{ icons.mixed }}</span><span><strong>綜合測驗</strong><small>挑戰 25 題</small></span>
           </a>
         </nav>

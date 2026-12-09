@@ -47,6 +47,21 @@ main { max-width: 75rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
 .hero-copy .eyebrow { color: #d2c8ff; }
 .hero-copy p:last-child { color: #f0edff; margin-bottom: 0; text-wrap: balance; }
 .hero-art { width: 100%; height: auto; align-self: end; max-height: 22rem; object-fit: contain; object-position: bottom; }
+.course-main { display: grid; gap: 1rem; }
+.course-hero .hero-art { max-height: 18rem; }
+.course-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.course-card {
+  display: flex; align-items: flex-start; gap: .8rem; min-height: 7rem;
+  border: 1px solid var(--tile-edge); border-block-end-width: 3px; border-radius: 1rem;
+  background: var(--tile); color: var(--tile-ink); padding: clamp(.8rem, 3vw, 1.35rem); text-decoration: none;
+}
+.course-card:hover { border-color: currentColor; }
+.course-card h2 { margin-bottom: .2rem; }
+.course-card p { margin: 0; }
+.course-action { display: inline-block; margin-top: .45rem; font-weight: 750; text-decoration: underline; text-underline-offset: .2em; }
+.lesson-back { display: inline-block; justify-self: start; margin: 0 0 .65rem; font-weight: 700; }
+.course-empty { width: 100%; max-width: 42rem; margin: 0 auto; text-align: center; }
+.course-empty .task-icon { width: 2.75rem; height: 2.75rem; margin: 0 auto .75rem; background: var(--mint); }
 h1, h2, h3, p { margin-top: 0; }
 h1 { font-size: clamp(2.35rem, 5vw, 4.2rem); margin-bottom: .75rem; line-height: 1.13; letter-spacing: -.055em; }
 h2 { font-size: clamp(1.35rem, 3vw, 1.7rem); margin-bottom: .45rem; }
@@ -216,6 +231,8 @@ summary { cursor: pointer; font-weight: 750; }
   .task-card { min-height: 3.75rem; padding: .45rem; gap: .38rem; }
   .task-card small { font-size: .74rem; }
   .task-icon { flex-basis: 1.8rem; height: 1.8rem; font-size: 1rem; }
+  .course-grid { grid-template-columns: 1fr; gap: .6rem; }
+  .course-card { min-height: 0; }
   .panel { padding: 1rem .875rem; border-radius: 1.05rem; }
   .selector { width: 100%; max-width: 25rem; justify-self: center; }
   .study-heading, #vocab .section-heading {

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if lesson_six %}Lesson 6｜{% endif %}國一英語闖關</title>
+  <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="{{ url_for('home') }}" class="brand"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
+    <a href="{{ url_for('admin') }}" class="text-link teacher-entry">教師後台</a>
+  </header>
+  <main class="course-main">
+    {% if lesson_six %}
+    <a class="lesson-back text-link" href="{{ url_for('home') }}">返回課程首頁</a>
+    <section class="panel course-empty">
+      <span class="task-icon" aria-hidden="true">🚀</span>
+      <h1 lang="en">Lesson 6</h1>
+      <p>本課練習尚未上線。</p>
+      <a class="primary" href="{{ url_for('lesson_five') }}">前往 Lesson 5 練習</a>
+    </section>
+    {% else %}
+    <section class="hero course-hero" aria-labelledby="course-title">
+      <div class="hero-copy">
+        <p class="eyebrow" lang="en">GRADE 7</p>
+        <h1 id="course-title">國一<span>英語闖關</span></h1>
+        <p>選擇課程，再開始練習。</p>
+      </div>
+      <img class="hero-art" src="/static/lesson-hero.webp" width="960" height="640" alt="">
+    </section>
+    <nav class="course-grid" aria-label="選擇課程">
+      <a class="course-card tone-sentences" href="{{ url_for('lesson_five') }}">
+        <span class="task-icon" aria-hidden="true">🎧</span>
+        <div>
+          <h2 lang="en">Lesson 5</h2>
+          <p>單字點讀、聽說讀寫、句型練習與綜合測驗</p>
+          <span class="course-action">進入練習</span>
+        </div>
+      </a>
+      <a class="course-card tone-listen" href="{{ url_for('lesson_six') }}">
+        <span class="task-icon" aria-hidden="true">🚀</span>
+        <div>
+          <h2 lang="en">Lesson 6</h2>
+          <p>練習尚未上線</p>
+        </div>
+      </a>
+    </nav>
+    {% endif %}
+  </main>
+</body>
+</html>

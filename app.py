@@ -164,9 +164,19 @@ def response_headers(response):
 
 @app.get('/')
 def home():
+    return render_template('courses.html')
+
+
+@app.get('/lesson/5')
+def lesson_five():
     return render_template('index.html', words=WORDS, notes=NOTES, stages=STAGES,
                            stage_time_limits=STAGE_TIME_LIMITS_MS, questions_per_stage=QUESTIONS_PER_STAGE,
                            student_seat_limit=STUDENT_SEAT_LIMIT, teacher_test_seat=TEACHER_TEST_SEAT)
+
+
+@app.get('/lesson/6')
+def lesson_six():
+    return render_template('courses.html', lesson_six=True)
 
 
 @app.get('/robots.txt')
