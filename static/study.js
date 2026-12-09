@@ -424,6 +424,7 @@ byId('seats').addEventListener('click', async event => {
     byId('seat-label').textContent = seatButton.dataset.studyLabel || `${run.seat} 號同學`;
     byId('study-sentence-link').href = `/static/sentences.html?seat=${run.seat}`;
     byId('study-mixed-link').href = `/mixed?seat=${run.seat}`;
+    byId('study-weekly-link').href = `/weekly/${run.seat}`;
     byId('sign-in').hidden = true;
     byId('study').hidden = false;
     updateProgress();

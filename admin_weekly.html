@@ -29,35 +29,65 @@
 </head>
 <body>
 <header class="topbar weekly-no-print">
+  {% if teacher %}
   <a class="brand" href="/admin"><span class="brand-mark" aria-hidden="true">Aa</span> 教師後台</a>
   <a class="text-link" href="{{ url_for('admin', seat=seat) }}">查看作答明細</a>
+  {% else %}
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
+  <form method="post" action="{{ url_for('family_weekly', seat=seat) }}">
+    <button type="submit" name="action" value="logout" class="secondary">結束查閱</button>
+  </form>
+  {% endif %}
 </header>
 <main class="weekly-main">
   <section class="weekly-heading">
     <div>
       <h1>每週學習分析</h1>
-      <p><strong>{{ seat }} 號</strong>・{{ friday.strftime('%Y/%m/%d') }}（五）至 {{ thursday.strftime('%Y/%m/%d') }}（四）</p>
+      <p><strong>{{ seat }} 號{% if seat == test_seat %}教師測試{% endif %}</strong>・{{ friday.strftime('%Y/%m/%d') }}（五）至 {{ thursday.strftime('%Y/%m/%d') }}（四）</p>
       {% if today < friday %}<p class="muted">本週尚未開始。</p>
       {% elif today <= thursday %}<p class="muted">本週進行中，圖表顯示目前已送出的作答。</p>{% endif %}
     </div>
     <button type="button" class="secondary weekly-no-print" onclick="window.print()">列印／另存 PDF</button>
   </section>
   <div class="weekly-controls weekly-no-print">
+    {% if teacher %}
     <form method="get">
       <label>座號 <select name="seat">
         {% for number in seats %}
-        <option value="{{ number }}"{% if number == seat %} selected{% endif %}>{{ number }} 號</option>
+        <option value="{{ number }}"{% if number == seat %} selected{% endif %}>{{ number }} 號{% if number == test_seat %}教師測試{% endif %}</option>
         {% endfor %}
       </select></label>
       <input type="hidden" name="week" value="{{ friday.isoformat() }}">
       <button class="primary" type="submit">查看</button>
     </form>
+    {% endif %}
     <nav class="seat-filter" aria-label="切換週別">
-      <a href="{{ url_for('admin_weekly', seat=seat, week=previous.isoformat()) }}">上一週</a>
-      <a href="{{ url_for('admin_weekly', seat=seat) }}">回本週</a>
-      <a href="{{ url_for('admin_weekly', seat=seat, week=following.isoformat()) }}">下一週</a>
+      <a href="{{ url_for(endpoint, seat=seat, week=previous.isoformat()) }}">上一週</a>
+      <a href="{{ url_for(endpoint, seat=seat) }}">回本週</a>
+      <a href="{{ url_for(endpoint, seat=seat, week=following.isoformat()) }}">下一週</a>
     </nav>
   </div>
+  {% if teacher %}
+  <details class="panel weekly-no-print">
+    <summary>學生與家長的週報查閱碼</summary>
+    <p>請將 {{ seat }} 號的查閱碼個別提供給這位學生與家長。</p>
+    {% if access_code %}
+    <p>查閱碼 <code class="weekly-access-code">{{ access_code }}</code></p>
+    <p><a href="{{ url_for('family_weekly', seat=seat) }}">開啟此座號的學生與家長週報</a></p>
+    <details>
+      <summary>更換查閱碼</summary>
+      <p class="muted">更換後，家長需使用新碼重新查閱。</p>
+    {% endif %}
+      <form method="post" action="{{ url_for('update_weekly_code') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="seat" value="{{ seat }}">
+        <input type="hidden" name="week" value="{{ friday.isoformat() }}">
+        <input type="hidden" name="previous_code" value="{{ previous_code }}">
+        <button class="secondary" type="submit">{{ '確認更換查閱碼' if access_code else '產生查閱碼' }}</button>
+      </form>
+    {% if access_code %}</details>{% endif %}
+  </details>
+  {% endif %}
   <section class="weekly-summary">
     <div><span>有效作答</span><strong>{{ report.answered }} 題</strong></div>
     <div><span>答對</span><strong>{{ report.correct }} 題</strong></div>

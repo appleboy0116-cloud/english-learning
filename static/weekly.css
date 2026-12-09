@@ -1,4 +1,9 @@
 .weekly-main { display: grid; gap: 1rem; }
+.weekly-access { max-width: 33rem; }
+.weekly-access h1 { font-size: clamp(1.8rem, 6vw, 2.5rem); }
+.weekly-access-form { display: grid; gap: .5rem; }
+.weekly-access-form label, .weekly-access-code { font-weight: 750; }
+.weekly-access-code { background: var(--mint); padding: .25rem .4rem; border-radius: .35rem; }
 .weekly-heading, .weekly-controls, .weekly-controls form {
   display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem;
 }

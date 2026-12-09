@@ -58,7 +58,10 @@
         <button type="button" data-stage="{{ stage }}">{{ name }} <span class="stage-count">0/{{ questions_per_stage }}</span></button>
         {% endfor %}
         <a id="study-sentence-link" class="secondary" href="/static/sentences.html">句型練習</a>
-        <a id="study-mixed-link" class="secondary" href="/mixed">綜合測驗</a>
+        <div class="study-more">
+          <a id="study-mixed-link" class="secondary" href="/mixed">綜合測驗</a>
+          <a id="study-weekly-link" class="secondary" target="_blank" rel="noopener" href="/weekly/1">每週學習分析</a>
+        </div>
       </nav>
 
       <section id="vocab" class="panel">

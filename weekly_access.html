@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ seat }} 號｜每週學習分析</title>
+  <link rel="stylesheet" href="/static/site.css">
+  <link rel="stylesheet" href="/static/weekly.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a></header>
+<main class="weekly-access">
+  <section class="panel">
+    <h1>每週學習分析</h1>
+    <p>{{ seat }} 號學生與家長</p>
+    <p>請輸入老師提供的查閱碼。</p>
+    {% if invalid %}<p class="status" role="alert">查閱碼不符，請向老師確認後再試。</p>{% endif %}
+    <form method="post" class="weekly-access-form">
+      <label for="weekly-code">查閱碼</label>
+      <input id="weekly-code" name="code" type="password" maxlength="24" required autocomplete="current-password" autocapitalize="characters" spellcheck="false">
+      <button class="primary" type="submit">查看週報</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

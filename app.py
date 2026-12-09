@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 import json
 import os
@@ -57,6 +58,12 @@ def database():
             )
         ''')
         connection.execute('CREATE INDEX IF NOT EXISTS runs_seat ON runs (seat)')
+        connection.execute('''
+            CREATE TABLE IF NOT EXISTS weekly_access_codes (
+                seat INTEGER PRIMARY KEY,
+                code TEXT NOT NULL UNIQUE
+            )
+        ''')
         connection.execute('''
             CREATE TABLE IF NOT EXISTS practice_resets (
                 id INTEGER PRIMARY KEY,
@@ -680,14 +687,79 @@ def admin_weekly():
     if not teacher_signed_in():
         return redirect(url_for('admin'))
     seat = request.args.get('seat', 1, type=int)
-    if not 1 <= seat <= STUDENT_SEAT_LIMIT:
+    if not 1 <= seat <= TEACHER_TEST_SEAT:
         abort(400)
-    today = datetime.now(TAIPEI).date()
-    friday = selected_week(request.args.get('week'), today)
     with database() as connection:
         connection.execute('BEGIN')
-        report = week_report(connection, seat, friday, TAIPEI)
-    return render_template('admin_weekly.html', seat=seat, seats=range(1, STUDENT_SEAT_LIMIT + 1),
+        code = weekly_access_code(connection, seat)
+        return render_weekly_report(connection, seat, teacher=True, code=code)
+
+
+def weekly_access_code(connection, seat):
+    row = connection.execute('SELECT code FROM weekly_access_codes WHERE seat=?', (seat,)).fetchone()
+    return row['code'] if row else ''
+
+
+def weekly_code_fingerprint(code):
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+@app.post('/admin/weekly/code')
+def update_weekly_code():
+    if not teacher_signed_in():
+        abort(401)
+    verify_teacher_form()
+    seat = request.form.get('seat', type=int)
+    if seat not in range(1, TEACHER_TEST_SEAT + 1):
+        abort(400)
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        current = weekly_access_code(connection, seat)
+        expected = request.form.get('previous_code', '')
+        if hmac.compare_digest(weekly_code_fingerprint(current).encode(), expected.encode()):
+            connection.execute(
+                'INSERT INTO weekly_access_codes(seat, code) VALUES (?,?) '
+                'ON CONFLICT(seat) DO UPDATE SET code=excluded.code',
+                (seat, secrets.token_hex(8).upper()),
+            )
+    return redirect(url_for('admin_weekly', seat=seat, week=request.form.get('week')), code=303)
+
+
+@app.route('/weekly/<int:seat>', methods=['GET', 'POST'])
+def family_weekly(seat):
+    if not 1 <= seat <= TEACHER_TEST_SEAT:
+        abort(404)
+    if request.method == 'POST' and request.form.get('action') == 'logout':
+        grant = session.get('weekly_grant', {})
+        if grant.get('seat') == seat:
+            session.pop('weekly_grant', None)
+        return redirect(url_for('family_weekly', seat=seat), code=303)
+    with database() as connection:
+        connection.execute('BEGIN')
+        code = weekly_access_code(connection, seat)
+        fingerprint = weekly_code_fingerprint(code)
+        if request.method == 'POST':
+            entered = request.form.get('code', '').replace('-', '').strip().upper()
+            if code and hmac.compare_digest(fingerprint, weekly_code_fingerprint(entered)):
+                session['weekly_grant'] = {'seat': seat, 'code': fingerprint, 'expires': time.time() + 8 * 3600}
+                return redirect(url_for('family_weekly', seat=seat, week=request.args.get('week')), code=303)
+            return render_template('weekly_access.html', seat=seat, invalid=True), 403
+        grant = session.get('weekly_grant', {})
+        if (not code or grant.get('seat') != seat or grant.get('expires', 0) <= time.time()
+                or not hmac.compare_digest(fingerprint, grant.get('code', ''))):
+            return render_template('weekly_access.html', seat=seat)
+        return render_weekly_report(connection, seat, teacher=False, code='')
+
+
+def render_weekly_report(connection, seat, *, teacher, code):
+    today = datetime.now(TAIPEI).date()
+    friday = selected_week(request.args.get('week'), today)
+    report = week_report(connection, seat, friday, TAIPEI)
+    return render_template('admin_weekly.html', seat=seat, seats=range(1, TEACHER_TEST_SEAT + 1),
+                           test_seat=TEACHER_TEST_SEAT, teacher=teacher,
+                           endpoint='admin_weekly' if teacher else 'family_weekly',
+                           access_code='-'.join(code[i:i + 4] for i in range(0, len(code), 4)),
+                           previous_code=weekly_code_fingerprint(code), csrf_token=session.get('teacher_csrf'),
                            friday=friday, thursday=friday + timedelta(days=6),
                            previous=friday - timedelta(days=7), following=friday + timedelta(days=7),
                            report=report, today=today, minimum=MIN_ANSWERS,
