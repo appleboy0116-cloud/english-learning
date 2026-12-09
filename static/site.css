@@ -33,7 +33,7 @@ a { color: inherit; }
 .topbar [data-game-sound] { font-size: .85rem; padding-inline: .48rem; white-space: nowrap; }
 .teacher-entry { text-decoration: none; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 2rem; background: white; font-weight: 700; }
 main { max-width: 75rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
-.launch { display: grid; align-items: start; grid-template-columns: minmax(0, 1.35fr) minmax(17rem, 1fr); gap: 1.4rem; }
+.launch { display: grid; align-items: start; grid-template-columns: minmax(17rem, 1fr) minmax(0, 1.35fr); gap: 1.4rem; }
 .hero {
   grid-column: 1 / -1; align-items: center; isolation: isolate; position: relative; overflow: hidden;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);

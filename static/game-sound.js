@@ -2,7 +2,7 @@
 
 const GameSound = (() => {
   const key = 'lesson5-sound-effects';
-  const cueVolume = 2.25;
+  const cueVolume = 9;
   const toggle = document.querySelector('[data-game-sound]');
   const cues = {
     vocab: [523, 659],
