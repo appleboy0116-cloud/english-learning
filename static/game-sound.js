@@ -2,6 +2,7 @@
 
 const GameSound = (() => {
   const key = 'lesson5-sound-effects';
+  const cueVolume = 2.25;
   const toggle = document.querySelector('[data-game-sound]');
   const cues = {
     vocab: [523, 659],
@@ -57,6 +58,7 @@ const GameSound = (() => {
     await unlock();
     if (!enabled || document.hidden || request !== revision || context?.state !== 'running') return;
     const output = context.createGain();
+    output.gain.value = cueVolume;
     output.connect(context.destination);
     activeGain = output;
     const strike = name === 'hit' || name === 'miss';
