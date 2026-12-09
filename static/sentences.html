@@ -166,6 +166,7 @@ function queueScore(index,round){
  if(!state.sessionId || !round.id)return;
  outbox[round.id]={session_id:state.sessionId,round_id:round.id,stage:index,
    ids:round.ids,answers:round.answers.map(item=>item.value),
+   answer_times_ms:round.answers.map(item=>item.answered_ms??null),
    answered_ms:Math.max(0,Date.now()-(state.deadline-limit))};
  saveOutbox();
  syncScores();
@@ -246,7 +247,8 @@ function submit(value){
  if(round.answers[n])return;
  const id=round.ids[n],item=material[id],expected=[1,2].includes(index)?item[2]:item[0];
  const values=index===3?[expected,...(alternatives[id]||[])]:[expected];
- round.answers.push({value,expected,correct:values.some(option=>norm(option)===norm(value))});
+ round.answers.push({value,expected,correct:values.some(option=>norm(option)===norm(value)),
+   answered_ms:Math.max(0,Date.now()-(state.deadline-limit))});
  save();queueScore(index,round);render(true);
 }
 function review(round, parent, index){

@@ -1,0 +1,107 @@
+<!doctype html>
+{% macro rate_chart(rows, label) %}
+<div class="weekly-chart" aria-label="{{ label }}">
+  {% for row in rows %}
+  <div class="weekly-chart-row">
+    <div><strong>{{ row.label }}</strong><small>{{ row.level }}</small></div>
+    <div class="weekly-bar-cell">
+      {% if row.rate is not none %}
+      <div class="weekly-bar-track" aria-hidden="true"><span class="{% if row.level == '優先加強' %}review-bar{% endif %}" style="width:{{ row.rate }}%"></span></div>
+      <strong class="weekly-rate">{{ '%.1f'|format(row.rate) }}%</strong>
+      {% else %}
+      <span class="muted">—</span>
+      {% endif %}
+    </div>
+    <div class="weekly-count">{{ row.correct }}／{{ row.answered }} 題
+      {% if row.timeout or row.skipped %}<small>逾時 {{ row.timeout }}・跳過 {{ row.skipped }}</small>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ seat }} 號｜每週學習分析</title>
+  <link rel="stylesheet" href="/static/site.css">
+  <link rel="stylesheet" href="/static/weekly.css">
+</head>
+<body>
+<header class="topbar weekly-no-print">
+  <a class="brand" href="/admin"><span class="brand-mark" aria-hidden="true">Aa</span> 教師後台</a>
+  <a class="text-link" href="{{ url_for('admin', seat=seat) }}">查看作答明細</a>
+</header>
+<main class="weekly-main">
+  <section class="weekly-heading">
+    <div>
+      <h1>每週學習分析</h1>
+      <p><strong>{{ seat }} 號</strong>・{{ friday.strftime('%Y/%m/%d') }}（五）至 {{ thursday.strftime('%Y/%m/%d') }}（四）</p>
+      {% if today < friday %}<p class="muted">本週尚未開始。</p>
+      {% elif today <= thursday %}<p class="muted">本週進行中，圖表顯示目前已送出的作答。</p>{% endif %}
+    </div>
+    <button type="button" class="secondary weekly-no-print" onclick="window.print()">列印／另存 PDF</button>
+  </section>
+  <div class="weekly-controls weekly-no-print">
+    <form method="get">
+      <label>座號 <select name="seat">
+        {% for number in seats %}
+        <option value="{{ number }}"{% if number == seat %} selected{% endif %}>{{ number }} 號</option>
+        {% endfor %}
+      </select></label>
+      <input type="hidden" name="week" value="{{ friday.isoformat() }}">
+      <button class="primary" type="submit">查看</button>
+    </form>
+    <nav class="seat-filter" aria-label="切換週別">
+      <a href="{{ url_for('admin_weekly', seat=seat, week=previous.isoformat()) }}">上一週</a>
+      <a href="{{ url_for('admin_weekly', seat=seat) }}">回本週</a>
+      <a href="{{ url_for('admin_weekly', seat=seat, week=following.isoformat()) }}">下一週</a>
+    </nav>
+  </div>
+  <section class="weekly-summary">
+    <div><span>有效作答</span><strong>{{ report.answered }} 題</strong></div>
+    <div><span>答對</span><strong>{{ report.correct }} 題</strong></div>
+    <div><span>整體答對率</span><strong>{% if report.answered %}{{ '%.1f'|format(100 * report.correct / report.answered) }}%{% else %}—{% endif %}</strong></div>
+  </section>
+  <section class="panel weekly-panel">
+    <h2>各區塊答對率</h2>
+    <p class="muted">題數顯示「答對／有效作答」。逾時或跳過另列。依臺灣時間每週五至下週四統計。</p>
+    {{ rate_chart(report.rows, '各區塊答對率') }}
+    {% if report.mixed | selectattr('answered') | list %}
+    <details class="weekly-mixed">
+      <summary>綜合測驗題型明細</summary>
+      {{ rate_chart(report.mixed, '綜合測驗題型答對率') }}
+    </details>
+    {% endif %}
+  </section>
+  <section class="weekly-notes" aria-label="本週學習回饋">
+    <div class="panel weekly-panel">
+      <h2>本週強項</h2>
+      {% if report.strong %}
+      <ul>
+        {% for row in report.strong %}
+        <li><strong>{{ row.label }}</strong>・{{ row.correct }}／{{ row.answered }} 題（{{ '%.1f'|format(row.rate) }}%）</li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted">目前尚無達到強項門檻的區塊。</p>{% endif %}
+    </div>
+    <div class="panel weekly-panel">
+      <h2>優先加強</h2>
+      {% if report.review %}
+      <ul>
+        {% for row in report.review %}
+        <li><strong>{{ row.label }}</strong>・{{ row.correct }}／{{ row.answered }} 題（{{ '%.1f'|format(row.rate) }}%）
+          <p>{{ report.advice[row.label] }}</p>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted">目前沒有需要列為優先加強的區塊。作答較少的項目可以先增加練習量。</p>{% endif %}
+      {% if report.interrupted %}
+      <p class="muted">本週逾時或跳過最多的是「{{ report.interrupted[0].label }}」（{{ report.interrupted[0].timeout + report.interrupted[0].skipped }} 題）。可先確認作答時間與設備，再判斷是否需要補練。</p>
+      {% endif %}
+    </div>
+  </section>
+  <p class="weekly-method muted">各區塊至少有 {{ minimum }} 題有效作答才標示強弱項。{{ strong_rate }}%（含）以上為本週強項，低於 {{ review_rate }}% 為優先加強。{% if report.estimated %}本週有 {{ report.estimated }} 筆舊作答缺少逐題時間，依當次練習開始日歸週。{% endif %}</p>
+</main>
+</body>
+</html>

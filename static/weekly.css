@@ -1,0 +1,45 @@
+.weekly-main { display: grid; gap: 1rem; }
+.weekly-heading, .weekly-controls, .weekly-controls form {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem;
+}
+.weekly-heading, .weekly-controls { justify-content: space-between; }
+.weekly-heading p, .weekly-controls .seat-filter { margin: 0; }
+.weekly-heading h1 { font-size: clamp(2rem, 5vw, 3.2rem); }
+.weekly-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+.weekly-summary div { background: var(--mint); border-radius: .65rem; padding: .7rem; }
+.weekly-summary span, .weekly-summary strong { display: block; }
+.weekly-summary strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.weekly-chart { display: grid; gap: .1rem; margin-top: .65rem; }
+.weekly-chart-row {
+  display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(6rem, 2fr) minmax(5rem, .75fr);
+  gap: .7rem; align-items: center; border-block-end: 1px solid var(--line); padding: .5rem 0;
+  break-inside: avoid;
+}
+.weekly-chart-row small { display: block; color: var(--muted); }
+.weekly-bar-cell { display: flex; gap: .6rem; align-items: center; min-width: 0; }
+.weekly-bar-track { background: #e9efea; border-radius: .3rem; height: .65rem; flex: 1; overflow: hidden; }
+.weekly-bar-track span { display: block; height: 100%; background: var(--green); }
+.weekly-bar-track .review-bar { background: #a44b24; }
+.weekly-rate { min-width: 3.4rem; text-align: right; font-variant-numeric: tabular-nums; }
+.weekly-count { font-variant-numeric: tabular-nums; }
+.weekly-notes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .9rem; }
+.weekly-notes li { margin-bottom: .4rem; }
+.weekly-notes li p { margin: .2rem 0 .55rem; }
+.weekly-mixed { margin-top: .8rem; }
+.weekly-method { font-size: .85rem; }
+@media (max-width: 35rem) {
+  .weekly-notes { grid-template-columns: 1fr; }
+  .weekly-chart-row { grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .5rem; }
+  .weekly-bar-cell { grid-row: 2; grid-column: 1 / -1; }
+  .weekly-count { text-align: right; }
+  .weekly-summary span { font-size: .8rem; }
+}
+@media print {
+  :root, body { background: #fff; }
+  .weekly-no-print { display: none !important; }
+  .weekly-main { padding: 0; gap: .45rem; }
+  .weekly-panel { box-shadow: none; padding: .6rem; }
+  .weekly-heading h1 { font-size: 1.65rem; }
+  .weekly-summary, .weekly-bar-track { print-color-adjust: exact; }
+  .weekly-summary, .weekly-chart-row { break-inside: avoid; }
+}

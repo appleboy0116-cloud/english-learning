@@ -8,7 +8,7 @@ import sqlite3
 import time
 import unicodedata
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -21,6 +21,7 @@ from mixed_exam import (
 )
 from sentence_scores import DURATION_SECONDS, QUESTION_COUNT, STAGE_NAMES, grade_sentence_round
 import rewards
+from weekly import MIN_ANSWERS, REVIEW_RATE, STRONG_RATE, selected_week, week_report
 
 app = Flask(__name__, template_folder='.')
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
@@ -248,6 +249,7 @@ def answer():
             accepted.add('everybody')
         if stage == 'speak':
             accepted |= {' '.join(spelling) for spelling in accepted if spelling in ('am', 'pm')}
+        answered_at = int(time.time())
         result = {
             'correct': not timeout and not unavailable and normalize(value) in accepted,
             'value': value,
@@ -255,6 +257,7 @@ def answer():
             'elapsed_ms': elapsed,
             'timeout': timeout,
             'unavailable': unavailable,
+            'answered_at': answered_at,
         }
         answers[key] = result
         connection.execute(
@@ -262,7 +265,7 @@ def answer():
             (json.dumps(answers, ensure_ascii=False), len(answers), TOTAL_QUESTIONS, run['id']),
         )
         if value:
-            record_practice_activity(connection, 'skills', run_id, int(time.time()))
+            record_practice_activity(connection, 'skills', run_id, answered_at)
     return jsonify(result)
 
 
@@ -401,13 +404,15 @@ def mixed_exam_state():
                 abort(400)
             if index == len(answers) and time.time() < exam['deadline']:
                 value = value.strip()
-                answers.append({'value': value, 'correct': answer_exam_question(questions[index], value, normalize)})
+                answered_at = int(time.time())
+                answers.append({'value': value, 'correct': answer_exam_question(questions[index], value, normalize),
+                                'answered_at': answered_at})
                 connection.execute(
                     'UPDATE mixed_exams SET answers=? WHERE id=?',
                     (json.dumps(answers, ensure_ascii=False), exam_id),
                 )
                 if value:
-                    record_practice_activity(connection, 'mixed', exam_id, int(time.time()))
+                    record_practice_activity(connection, 'mixed', exam_id, answered_at)
     return jsonify(mixed_snapshot(exam['seat'], exam['deadline'], questions, answers))
 
 
@@ -461,25 +466,38 @@ def save_sentence_result():
             'SELECT stage, question_ids, answers FROM sentence_results WHERE session_id=? AND round_id=?',
             (session_id, round_id),
         ).fetchone()
+        before = []
+        saved_count = 0
         if previous:
             before = json.loads(previous['answers'])
-            shared = min(sum(bool(item['value']) for item in before), len(data['answers']))
+            saved_count = sum(bool(item['value']) for item in before)
+            shared = min(saved_count, len(data['answers']))
             if (previous['stage'] != stage or previous['question_ids'] != ids_json
                     or [item['value'] for item in before[:shared]] != data['answers'][:shared]):
                 abort(409)
-            if len(data['answers']) <= sum(bool(item['value']) for item in before):
+            if len(data['answers']) <= saved_count:
                 return jsonify(saved=True)
+        answer_times = data.get('answer_times_ms')
+        count = len(data['answers'])
+        if not isinstance(answer_times, list) or len(answer_times) != count:
+            answer_times = [None] * (count - 1) + [data.get('answered_ms')]
+        for index in range(count):
+            if index < saved_count:
+                if 'answered_at' in before[index]:
+                    answers[index]['answered_at'] = before[index]['answered_at']
+                continue
+            elapsed = answer_times[index]
+            if type(elapsed) is int and 0 <= elapsed <= DURATION_SECONDS * 1000:
+                answers[index]['answered_at'] = min(now, attempt['started'] + elapsed // 1000)
+            elif index == count - 1:
+                answers[index]['answered_at'] = now
         connection.execute(
             'INSERT INTO sentence_results(session_id, round_id, stage, question_ids, answers) '
             'VALUES (?, ?, ?, ?, ?) ON CONFLICT(session_id, round_id) DO UPDATE SET '
             'answers=excluded.answers, updated=CURRENT_TIMESTAMP',
             (session_id, round_id, stage, ids_json, json.dumps(answers, ensure_ascii=False)),
         )
-        elapsed = data.get('answered_ms')
-        answered_at = now
-        if type(elapsed) is int and 0 <= elapsed <= DURATION_SECONDS * 1000:
-            answered_at = min(now, attempt['started'] + elapsed // 1000)
-        record_practice_activity(connection, 'sentences', session_id, answered_at)
+        record_practice_activity(connection, 'sentences', session_id, answers[count - 1]['answered_at'])
     return jsonify(saved=True)
 
 
@@ -655,6 +673,25 @@ def admin_overview():
     if not teacher_signed_in():
         abort(401)
     return render_template('admin_overview.html', class_summary=class_overview())
+
+
+@app.get('/admin/weekly')
+def admin_weekly():
+    if not teacher_signed_in():
+        return redirect(url_for('admin'))
+    seat = request.args.get('seat', 1, type=int)
+    if not 1 <= seat <= STUDENT_SEAT_LIMIT:
+        abort(400)
+    today = datetime.now(TAIPEI).date()
+    friday = selected_week(request.args.get('week'), today)
+    with database() as connection:
+        connection.execute('BEGIN')
+        report = week_report(connection, seat, friday, TAIPEI)
+    return render_template('admin_weekly.html', seat=seat, seats=range(1, STUDENT_SEAT_LIMIT + 1),
+                           friday=friday, thursday=friday + timedelta(days=6),
+                           previous=friday - timedelta(days=7), following=friday + timedelta(days=7),
+                           report=report, today=today, minimum=MIN_ANSWERS,
+                           strong_rate=STRONG_RATE, review_rate=REVIEW_RATE)
 
 
 def class_overview():

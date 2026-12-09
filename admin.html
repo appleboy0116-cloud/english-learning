@@ -76,6 +76,7 @@
         <a href="{{ url_for('admin', mode='sentences', seat=seat) }}">句型練習</a>
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}">綜合測驗</a>
         <a href="{{ url_for('admin', mode='rewards', seat=seat) }}" aria-current="true">兌獎券</a>
+        <a href="{{ url_for('admin_weekly', seat=seat if seat != test_seat else None) }}">每週學習分析</a>
       </nav>
       <section class="panel">
         <h2>打地鼠兌獎紀錄</h2>
@@ -131,6 +132,7 @@
         <a href="{{ url_for('admin', mode='sentences', seat=seat) }}"{% if mode == 'sentences' %} aria-current="true"{% endif %}>句型練習</a>
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}"{% if mode == 'mixed' %} aria-current="true"{% endif %}>綜合測驗</a>
         <a href="{{ url_for('admin', mode='rewards', seat=seat) }}">兌獎券</a>
+        <a href="{{ url_for('admin_weekly', seat=seat) }}">每週學習分析</a>
       </nav>
       {% if class_summary %}{% include 'admin_overview.html' %}{% endif %}
       <nav class="seat-filter" aria-label="依座號篩選">
