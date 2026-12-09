@@ -143,6 +143,7 @@ function showChoices(q) {
   }
   if (q.kind === 'listen') {
     const player = button('播放英文', () => {
+      GameSound.quiet();
       stopMedia();
       status.textContent = '';
       player.disabled = true;
@@ -217,6 +218,7 @@ function showSpeaking() {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const skip = button('設備無法辨識，跳過', () => submit(''));
   const record = button('開始朗讀', () => {
+    GameSound.quiet();
     stopMedia();
     record.disabled = true;
     status.textContent = '正在開啟麥克風…';
@@ -255,6 +257,9 @@ async function update(payload, retry) {
       storeExam(data);
     }
     render(data);
+    if (data?.done) GameSound.play(data.expired ? 'timeout' : 'complete');
+    else if (data && payload.seat) GameSound.play('select');
+    else if (data && 'index' in payload && data.index > payload.index) GameSound.play('submit');
     if (!data) status.textContent = '測驗已失效，請重新開始。';
   } catch {
     status.textContent = '連線失敗。已儲存的答案會保留。';

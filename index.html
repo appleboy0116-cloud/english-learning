@@ -5,13 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>國一英語闖關｜Lesson 5</title>
   <link rel="stylesheet" href="/static/site.css">
+  <script src="/static/game-sound.js" defer></script>
   <script src="/static/reward-link.js" defer></script>
   <script src="/static/study.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <a href="/" class="brand"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
-    <a href="/admin" class="text-link teacher-entry">教師後台</a>
+    <div class="topbar-actions">
+      <button type="button" class="secondary" data-game-sound aria-label="操作音效" hidden>音效</button>
+      <a href="/admin" class="text-link teacher-entry">教師後台</a>
+    </div>
   </header>
   <main>
     {% set icons = {'listen':'🎧','speak':'🎙️','read':'📖','write':'✍️','sentences':'🧩','mixed':'🏆'} %}

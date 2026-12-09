@@ -76,7 +76,11 @@ function hit(hole, event) {
   swingHammer(hole, event);
   const currentTurn = Math.floor(elapsed / state.step_ms);
   if (currentTurn !== activeTurn ||
-      state.positions[activeTurn] !== hole || usedTurns.has(activeTurn)) return;
+      state.positions[activeTurn] !== hole || usedTurns.has(activeTurn)) {
+    GameSound.play('miss');
+    return;
+  }
+  GameSound.play('hit');
   const turn = activeTurn;
   usedTurns.add(turn);
   const target = holes[hole];
@@ -100,6 +104,7 @@ function hit(hole, event) {
 
 function renderResult(data) {
   endBoard();
+  GameSound.play(data.earned ? 'ticket' : 'complete');
   byId('mole-stage').textContent = data.stage;
   byId('mole-clock').textContent = '0 秒';
   byId('mole-score').textContent = data.score;
@@ -153,7 +158,10 @@ function updateBoard() {
     finish();
     return;
   }
-  if (status.textContent === '準備開始…') status.textContent = '';
+  if (status.textContent === '準備開始…') {
+    status.textContent = '';
+    GameSound.play('select');
+  }
   const turn = Math.floor(elapsed / state.step_ms);
   if (turn !== activeTurn) showTurn(turn);
 }

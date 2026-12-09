@@ -53,6 +53,7 @@ function stopAudio() {
 }
 
 function playAudio(index, done) {
+  GameSound.quiet();
   stopAudio();
   const audio = new Audio(`/static/audio/${index}.mp3`);
   currentAudio = audio;
@@ -92,6 +93,7 @@ function openStage(stage) {
   if (questionOpen) return;
   activeStage = stage;
   stopAudio();
+  GameSound.play(stage);
   nav.querySelectorAll('button').forEach(item => {
     if (item.dataset.stage === stage) item.setAttribute('aria-current', 'true');
     else item.removeAttribute('aria-current');
@@ -190,6 +192,7 @@ function showQuestion(stage, number) {
     try {
       const result = await post('/answer', attemptPayload);
       answers.set(`${stage}-${number}`, result);
+      GameSound.play(result.unavailable ? 'submit' : result.timeout ? 'timeout' : result.correct ? 'correct' : 'wrong');
       updateProgress();
       const feedback = result.unavailable ? '已記錄為設備跳過。'
         : result.timeout ? `時間到。答案是 ${result.expected}`
@@ -200,8 +203,10 @@ function showQuestion(stage, number) {
         resultBox.append(document.createElement('br'), `辨識結果 ${result.value}`);
       }
       const next = button(number + 1 === stageSize ? '查看本關結果' : '下一題', 'primary', () => {
-        if (number + 1 === stageSize) showStage();
-        else showQuestion(stage, number + 1);
+        if (number + 1 === stageSize) {
+          GameSound.play('complete');
+          showStage();
+        } else showQuestion(stage, number + 1);
       });
       quiz.replaceChildren(header, prompt, resultBox, next);
       setQuestionOpen(false);
@@ -326,6 +331,7 @@ function showQuestion(stage, number) {
     const skip = button('設備無法辨識，跳過', 'secondary', () => submit('', false, true));
     const record = button('開始朗讀', 'primary', () => {
       if (!Recognition || locked || recognition) return;
+      GameSound.quiet();
       stopAudio();
       status.textContent = '正在開啟麥克風…';
       record.disabled = true;
@@ -401,6 +407,7 @@ homePractice.addEventListener('click', event => {
   const entry = event.target.closest('button[data-stage]');
   if (!entry) return;
   startingStage = entry.dataset.stage;
+  GameSound.play(startingStage);
   homePractice.querySelectorAll('button').forEach(item => {
     item.setAttribute('aria-pressed', String(item === entry));
   });

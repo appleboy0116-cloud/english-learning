@@ -28,6 +28,9 @@ a { color: inherit; }
   font-size: 1.05rem; letter-spacing: -.04em;
 }
 .text-link { text-underline-offset: .25rem; }
+.topbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem; }
+.topbar .brand { flex-shrink: 0; }
+.topbar [data-game-sound] { font-size: .85rem; padding-inline: .48rem; white-space: nowrap; }
 .teacher-entry { text-decoration: none; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 2rem; background: white; font-weight: 700; }
 main { max-width: 75rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
 .launch { display: grid; align-items: start; grid-template-columns: minmax(0, 1.35fr) minmax(17rem, 1fr); gap: 1.4rem; }

@@ -31,13 +31,14 @@
 .reward-link { display:inline-flex;align-items:center;min-height:2.75rem;padding:.5rem .8rem;margin:.4rem .35rem .4rem 0;border-radius:.65rem;background:#ffdf83;color:#17362e;text-decoration:none;font-weight:750 }
 </style></head>
 <body><main>
-<header><div><p class="eyebrow"><span lang="en">LESSON 5</span></p><h1>中英文句型闖關</h1><p>五大題型，每類 5 題。25 題共用 15 分鐘。</p><a href="/">回英語闖關首頁</a></div><div class="clock" id="clock" aria-label="剩餘時間">15:00</div></header>
+<header><div><p class="eyebrow"><span lang="en">LESSON 5</span></p><h1>中英文句型闖關</h1><p>五大題型，每類 5 題。25 題共用 15 分鐘。</p><a href="/">回英語闖關首頁</a></div><div class="row"><div class="clock" id="clock" aria-label="剩餘時間">15:00</div><button type="button" data-game-sound aria-label="操作音效" hidden>音效</button></div></header>
 <section class="panel" id="intro"><h2>開始前</h2><p>可先複習教材句型。按下「開始闖關」後才倒數，時間到會自動結算。</p><p><label for="sentence-seat">座號</label> <select id="sentence-seat"><option value="">請選擇</option></select></p><p id="start-status" role="status"></p><button class="primary" id="start">開始闖關</button><details><summary>複習中英文句型</summary><table><thead><tr><th scope="col">英文</th><th scope="col">中文</th></tr></thead><tbody id="reference"></tbody></table></details></section>
 <p id="sync-status" class="muted" role="status"></p>
 <section class="panel" id="menu" hidden><h2>選擇題型</h2><p id="overall"></p><progress id="progress" max="25" value="0" aria-label="作答進度"></progress><div class="grid" id="stages"></div></section>
 <section class="panel" id="activity" hidden aria-label="練習內容"></section>
 </main>
 <script src="/static/reward-link.js"></script>
+<script src="/static/game-sound.js"></script>
 <script id="sentence-bank" type="application/json">
 {
  "material":[
@@ -204,6 +205,7 @@ async function newSession(){
    if(!response.ok)throw Error('start');
    const run=await response.json();
    state={...fresh(),draws:state.draws,seat,sessionId:run.id,deadline:Date.now()+limit};
+   GameSound.play('select');
    status.textContent='';save();render();
  }catch{status.textContent='無法開始練習，請確認連線後再試一次。'}
  finally{starting=false}
@@ -225,10 +227,11 @@ function select(index){
  if(!clock())return;
  state.stage=index;
  if(!state.current[index]) makeRound(index);
- else {save();render()}
+ else {GameSound.play('select');save();render()}
 }
 function makeRound(index){
  if(!clock())return;
+ GameSound.play('select');
  state.current[index]={id:crypto.randomUUID(),ids:draw(index),answers:[],position:0};
  state.stage=index;save();render();
 }
@@ -247,8 +250,10 @@ function submit(value){
  if(round.answers[n])return;
  const id=round.ids[n],item=material[id],expected=[1,2].includes(index)?item[2]:item[0];
  const values=index===3?[expected,...(alternatives[id]||[])]:[expected];
- round.answers.push({value,expected,correct:values.some(option=>norm(option)===norm(value)),
+ const correct=values.some(option=>norm(option)===norm(value));
+ round.answers.push({value,expected,correct,
    answered_ms:Math.max(0,Date.now()-(state.deadline-limit))});
+ GameSound.play(correct?'correct':'wrong');
  save();queueScore(index,round);render(true);
 }
 function review(round, parent, index){
@@ -309,7 +314,7 @@ function render(focus=false){
  if(answer){
    const feedback=node('p',(answer.correct?'答對了！':'參考答案　'+answer.expected)+(answer.value?'　你的答案　'+answer.value:''),'answer');
    feedback.dataset.correct=String(answer.correct);feedback.setAttribute('role','status');
-   const next=button(number===4?'看本組結果':'下一題',()=>{round.position++;save();render(true)},'primary');
+   const next=button(number===4?'看本組結果':'下一題',()=>{round.position++;if(round.position===size&&clock())GameSound.play('complete');save();render(true)},'primary');
    pane.append(feedback,next);if(focus)next.focus();
  }else if(index===1){
    const choices=node('div','','choices');
@@ -339,6 +344,6 @@ $('start').onclick=newSession;
 window.addEventListener('online',syncScores);
 setInterval(syncScores,8000);
 syncScores();
-setInterval(()=>{if(state.deadline&&!state.finishedAt&&clock()===0&&!pane.dataset.expired){pane.dataset.expired='true';render()}if(state.deadline&&Date.now()<state.deadline)delete pane.dataset.expired},250);
+setInterval(()=>{if(state.deadline&&!state.finishedAt&&clock()===0&&!pane.dataset.expired){pane.dataset.expired='true';GameSound.play('timeout');render()}if(state.deadline&&Date.now()<state.deadline)delete pane.dataset.expired},250);
 render();
 </script></body></html>
