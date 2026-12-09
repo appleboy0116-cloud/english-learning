@@ -11,22 +11,36 @@
 <body>
   <header class="topbar">
     <a href="/" class="brand"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
-    <a href="/admin" class="text-link">教師後台</a>
+    <a href="/admin" class="text-link teacher-entry">教師後台</a>
   </header>
   <main>
-    <section id="sign-in" class="hero">
-      <div class="hero-copy">
-        <p class="eyebrow" lang="en">GRADE 7 / LESSON 5</p>
-        <h1>國一英語<br>聽說讀寫闖關</h1>
-        <p>從單字點讀開始，練習星期、時間和日常生活用語。</p>
+    {% set icons = {'listen':'🎧','speak':'🎙️','read':'📖','write':'✍️','sentences':'🧩','mixed':'🏆'} %}
+    {% set hints = {'listen':'聽懂關鍵字','speak':'跟著示範開口說','read':'從句子找線索','write':'試試單字拼寫'} %}
+    <section id="sign-in" class="launch">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow" lang="en">GRADE 7 · LESSON 5</p>
+          <h1>國一英語<br><span>聽說讀寫闖關</span></h1>
+          <p>練習星期、時間和日常生活用語。關卡達 80 分，解鎖打地鼠。</p>
+        </div>
+        <img class="hero-art" src="/static/lesson-hero.webp" width="960" height="640" alt="">
+      </section>
+      <section class="launch-tasks" aria-labelledby="practice-title">
+        <h2 id="practice-title">選一個練習</h2>
         <nav id="home-practice" class="home-practice" aria-label="練習入口">
           {% for stage, name in stages.items() %}
-          <button class="primary" type="button" data-stage="{{ stage }}" aria-pressed="false">進入{{ name }}練習</button>
+          <button class="task-card tone-{{ stage }}" type="button" data-stage="{{ stage }}" aria-pressed="false">
+            <span class="task-icon" aria-hidden="true">{{ icons[stage] }}</span><span><strong>{{ name }}</strong><small>{{ hints[stage] }}</small></span>
+          </button>
           {% endfor %}
-          <a class="primary" href="/static/sentences.html">進入句型練習</a>
-          <a class="primary" href="/mixed">進入綜合測驗</a>
+          <a class="task-card tone-sentences" href="/static/sentences.html">
+            <span class="task-icon" aria-hidden="true">{{ icons.sentences }}</span><span><strong>句型練習</strong><small>看懂句型再造句</small></span>
+          </a>
+          <a class="task-card tone-mixed" href="/mixed">
+            <span class="task-icon" aria-hidden="true">{{ icons.mixed }}</span><span><strong>綜合測驗</strong><small>挑戰 25 題</small></span>
+          </a>
         </nav>
-      </div>
+      </section>
       <div class="panel selector">
         <h2>請選擇座號</h2>
         <p id="seat-instructions" class="muted" role="status">選好座號就能開始練習。</p>
@@ -34,9 +48,8 @@
           {% for seat in range(1, student_seat_limit + 1) %}
           <button class="seat" type="button" value="{{ seat }}">{{ seat }}<span> 號</span></button>
           {% endfor %}
-          <button class="secondary" type="button" value="{{ teacher_test_seat }}"
-                  data-study-label="{{ teacher_test_seat }} 號｜教師測試"
-                  style="grid-column: 1 / -1">{{ teacher_test_seat }} 號｜教師測試</button>
+          <button class="secondary teacher-seat" type="button" value="{{ teacher_test_seat }}"
+                  data-study-label="{{ teacher_test_seat }} 號｜教師測試">{{ teacher_test_seat }} 號｜教師測試</button>
         </div>
         <p id="sign-in-status" class="status" role="status"></p>
       </div>
@@ -53,14 +66,14 @@
       </div>
       <progress id="progress" max="{{ stages|length * questions_per_stage }}" value="0" aria-label="全關卡作答進度"></progress>
       <nav id="stage-nav" class="stage-nav" aria-label="學習項目">
-        <button type="button" data-stage="vocab" aria-current="true">單字表</button>
+        <button class="tone-vocab" type="button" data-stage="vocab" aria-current="true"><span class="stage-icon" aria-hidden="true">🔤</span> 單字表</button>
         {% for stage, name in stages.items() %}
-        <button type="button" data-stage="{{ stage }}">{{ name }} <span class="stage-count">0/{{ questions_per_stage }}</span></button>
+        <button class="tone-{{ stage }}" type="button" data-stage="{{ stage }}"><span class="stage-icon" aria-hidden="true">{{ icons[stage] }}</span> {{ name }} <span class="stage-count">0/{{ questions_per_stage }}</span></button>
         {% endfor %}
-        <a id="study-sentence-link" class="secondary" href="/static/sentences.html">句型練習</a>
+        <a id="study-sentence-link" class="secondary tone-sentences" href="/static/sentences.html"><span class="stage-icon" aria-hidden="true">{{ icons.sentences }}</span>句型練習</a>
         <div class="study-more">
-          <a id="study-mixed-link" class="secondary" href="/mixed">綜合測驗</a>
-          <a id="study-weekly-link" class="secondary" target="_blank" rel="noopener" href="/weekly/1">每週學習分析</a>
+          <a id="study-mixed-link" class="secondary tone-mixed" href="/mixed"><span class="stage-icon" aria-hidden="true">{{ icons.mixed }}</span>綜合測驗</a>
+          <a id="study-weekly-link" class="secondary tone-weekly" target="_blank" rel="noopener" href="/weekly/1"><span class="stage-icon" aria-hidden="true">📊</span>每週學習分析</a>
         </div>
       </nav>
 
