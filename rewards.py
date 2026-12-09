@@ -8,16 +8,17 @@ from mixed_exam import EXAM_SIZE, SKILLS
 from sentence_scores import QUESTION_COUNT, STAGE_NAMES
 
 PLAY_SECONDS = 20
-HIT_GOAL = 20
+HIT_GOAL = 28
 TICKET_GOAL = 5
 UNLOCK_SCORE = 80
 STEP_MS = 700
 HOLE_COUNT = 9
+MIXED_STAGE = 'mixed:all'
 ROUND_COUNT = (PLAY_SECONDS * 1000 + STEP_MS - 1) // STEP_MS
 STAGE_LABELS = {
     **{f'skills:{stage}': label for stage, label in SKILLS.items()},
     **{f'sentences:{index}': label for index, label in enumerate(STAGE_NAMES)},
-    'mixed:all': '綜合測驗',
+    MIXED_STAGE: '綜合測驗',
 }
 
 
@@ -54,6 +55,15 @@ def create_reward_tables(db):
         )
     ''')
     db.execute('CREATE INDEX IF NOT EXISTS reward_tickets_seat ON reward_tickets(seat)')
+    db.execute('''
+        CREATE VIEW IF NOT EXISTS available_reward_tickets AS
+        SELECT t.*
+        FROM reward_tickets t
+        JOIN (
+            SELECT MIN(rowid) AS first_ticket FROM reward_tickets
+            GROUP BY seat, stage HAVING COUNT(gift_id)=0
+        ) grouped ON grouped.first_ticket=t.rowid
+    ''')
 
 
 def token(value):
@@ -118,14 +128,15 @@ def get_or_create_game(db, attempt, stage, seat, reset_id):
 
 def player_summary(db, game):
     tickets = db.execute(
-        'SELECT stage FROM reward_tickets WHERE seat=? AND gift_id IS NULL ORDER BY earned, rowid',
+        'SELECT stage FROM available_reward_tickets WHERE seat=? ORDER BY earned, game_id',
         (game['seat'],),
     ).fetchall()
-    stages = list(dict.fromkeys(STAGE_LABELS[ticket['stage']] for ticket in tickets))
+    keys = [ticket['stage'] for ticket in tickets]
     return {
-        'count': len(stages),
+        'count': len(keys),
         'ticket_count': len(tickets),
-        'stages': stages,
+        'stages': [STAGE_LABELS[key] for key in keys],
+        'has_mixed': MIXED_STAGE in keys,
     }
 
 
@@ -153,10 +164,12 @@ def record_hit(db, game, turn, hole, arrival):
 def award_ticket(db, game, earned=None):
     db.execute(
         'INSERT OR IGNORE INTO reward_tickets(seat, stage, game_id, earned) '
-        'VALUES(?,?,?,COALESCE(?, CURRENT_TIMESTAMP))',
-        (game['seat'], game['stage'], game['id'], earned),
+        'SELECT ?,?,?,COALESCE(?, CURRENT_TIMESTAMP) WHERE NOT EXISTS '
+        '(SELECT 1 FROM reward_tickets WHERE seat=? AND stage=?)',
+        (game['seat'], game['stage'], game['id'], earned, game['seat'], game['stage']),
     )
-    db.execute('UPDATE reward_games SET earned=1 WHERE id=?', (game['id'],))
+    db.execute('UPDATE reward_games SET earned=1 WHERE id=? '
+               'AND EXISTS (SELECT 1 FROM reward_tickets WHERE game_id=?)', (game['id'], game['id']))
 
 
 def finish_game(db, game):
@@ -170,7 +183,8 @@ def recover_unissued_tickets(db, now):
     games = db.execute(
         "SELECT r.*, datetime(r.starts + ?, 'unixepoch') AS round_end FROM reward_games r "
         'WHERE r.starts<=? AND r.hits>=? '
-        'AND NOT EXISTS (SELECT 1 FROM reward_tickets t WHERE t.game_id=r.id)',
+        'AND NOT EXISTS (SELECT 1 FROM reward_tickets t WHERE t.seat=r.seat AND t.stage=r.stage) '
+        'ORDER BY r.starts, r.id',
         (PLAY_SECONDS, now - PLAY_SECONDS - 1, (1 << HIT_GOAL) - 1),
     ).fetchall()
     for game in games:
@@ -180,13 +194,11 @@ def recover_unissued_tickets(db, now):
 
 def redeem_tickets(db, seat, first_game):
     unused = db.execute(
-        'SELECT game_id FROM (SELECT game_id, earned, rowid, '
-        'ROW_NUMBER() OVER (PARTITION BY stage ORDER BY earned, rowid) AS stage_order '
-        'FROM reward_tickets WHERE seat=? AND gift_id IS NULL) '
-        'WHERE stage_order=1 ORDER BY earned, rowid LIMIT ?',
-        (seat, TICKET_GOAL),
+        'SELECT game_id, stage FROM available_reward_tickets WHERE seat=? '
+        'ORDER BY (stage=?) DESC, earned, game_id LIMIT ?',
+        (seat, MIXED_STAGE, TICKET_GOAL),
     ).fetchall()
-    if len(unused) != TICKET_GOAL or unused[0]['game_id'] != first_game:
+    if len(unused) != TICKET_GOAL or unused[0]['stage'] != MIXED_STAGE or unused[0]['game_id'] != first_game:
         return False
     gift_id = db.execute('INSERT INTO reward_gifts(seat) VALUES(?)', (seat,)).lastrowid
     db.executemany(

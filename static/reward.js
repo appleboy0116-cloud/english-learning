@@ -105,11 +105,13 @@ function renderResult(data) {
   byId('mole-score').textContent = data.score;
   const result = byId('mole-result');
   const title = byId('mole-result-title');
-  title.textContent = data.earned ? '恭喜！獲得一張兌獎券' : '挑戰結束，這次擊中 ' + data.score + ' 次';
-  const progress = '可用 ' + data.ticket_count + ' 張券，來自 ' + data.count + ' 個不同關卡。';
-  const message = data.count >= ticketGoal
+  title.textContent = data.earned ? '恭喜！獲得一張兌獎券'
+    : data.score >= goal ? '挑戰達標，這個區塊已領過兌獎券' : '挑戰結束，這次擊中 ' + data.score + ' 次';
+  const progress = '可用 ' + data.ticket_count + ' 張券。';
+  const message = data.count >= ticketGoal && data.has_mixed
     ? progress + ' 可以找老師兌換小禮物。'
-    : progress + ' 再集 ' + (ticketGoal - data.count) + ' 個關卡就能兌換。';
+    : progress + (data.has_mixed ? '還差 ' + (ticketGoal - data.count) + ' 張不同區塊的券。'
+      : '兌換需要集滿 ' + ticketGoal + ' 張，且包含「綜合測驗」券。');
   byId('mole-tickets').textContent = message;
   byId('mole-stages').textContent = data.stages.length ? data.stages.join('、') : '';
   result.hidden = false;

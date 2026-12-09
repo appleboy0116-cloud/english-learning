@@ -65,6 +65,13 @@ def database():
             )
         ''')
         connection.execute('''
+            CREATE TABLE IF NOT EXISTS weekly_code_attempts (
+                seat INTEGER PRIMARY KEY,
+                window_started INTEGER NOT NULL,
+                failures INTEGER NOT NULL
+            )
+        ''')
+        connection.execute('''
             CREATE TABLE IF NOT EXISTS practice_resets (
                 id INTEGER PRIMARY KEY,
                 through_run INTEGER NOT NULL
@@ -717,11 +724,16 @@ def update_weekly_code():
         current = weekly_access_code(connection, seat)
         expected = request.form.get('previous_code', '')
         if hmac.compare_digest(weekly_code_fingerprint(current).encode(), expected.encode()):
+            while True:
+                code = str(100000 + secrets.randbelow(900000))
+                if not connection.execute('SELECT 1 FROM weekly_access_codes WHERE code=?', (code,)).fetchone():
+                    break
             connection.execute(
                 'INSERT INTO weekly_access_codes(seat, code) VALUES (?,?) '
                 'ON CONFLICT(seat) DO UPDATE SET code=excluded.code',
-                (seat, secrets.token_hex(8).upper()),
+                (seat, code),
             )
+            connection.execute('DELETE FROM weekly_code_attempts WHERE seat=?', (seat,))
     return redirect(url_for('admin_weekly', seat=seat, week=request.form.get('week')), code=303)
 
 
@@ -735,14 +747,29 @@ def family_weekly(seat):
             session.pop('weekly_grant', None)
         return redirect(url_for('family_weekly', seat=seat), code=303)
     with database() as connection:
-        connection.execute('BEGIN')
+        connection.execute('BEGIN IMMEDIATE' if request.method == 'POST' else 'BEGIN')
         code = weekly_access_code(connection, seat)
         fingerprint = weekly_code_fingerprint(code)
         if request.method == 'POST':
+            now = int(time.time())
+            attempts = connection.execute(
+                'SELECT window_started, failures FROM weekly_code_attempts WHERE seat=?', (seat,),
+            ).fetchone()
+            active_window = attempts is not None and now - attempts['window_started'] < 600
+            if active_window and attempts['failures'] >= 10:
+                return render_template('weekly_access.html', seat=seat, rate_limited=True), 429
             entered = request.form.get('code', '').replace('-', '').strip().upper()
             if code and hmac.compare_digest(fingerprint, weekly_code_fingerprint(entered)):
+                connection.execute('DELETE FROM weekly_code_attempts WHERE seat=?', (seat,))
                 session['weekly_grant'] = {'seat': seat, 'code': fingerprint, 'expires': time.time() + 8 * 3600}
                 return redirect(url_for('family_weekly', seat=seat, week=request.args.get('week')), code=303)
+            if code:
+                connection.execute(
+                    'INSERT INTO weekly_code_attempts VALUES (?,?,?) ON CONFLICT(seat) DO UPDATE SET '
+                    'window_started=excluded.window_started, failures=excluded.failures',
+                    (seat, attempts['window_started'] if active_window else now,
+                     attempts['failures'] + 1 if active_window else 1),
+                )
             return render_template('weekly_access.html', seat=seat, invalid=True), 403
         grant = session.get('weekly_grant', {})
         if (not code or grant.get('seat') != seat or grant.get('expires', 0) <= time.time()
@@ -758,7 +785,7 @@ def render_weekly_report(connection, seat, *, teacher, code):
     return render_template('admin_weekly.html', seat=seat, seats=range(1, TEACHER_TEST_SEAT + 1),
                            test_seat=TEACHER_TEST_SEAT, teacher=teacher,
                            endpoint='admin_weekly' if teacher else 'family_weekly',
-                           access_code='-'.join(code[i:i + 4] for i in range(0, len(code), 4)),
+                           access_code=code if code.isdigit() else '-'.join(code[i:i + 4] for i in range(0, len(code), 4)),
                            previous_code=weekly_code_fingerprint(code), csrf_token=session.get('teacher_csrf'),
                            friday=friday, thursday=friday + timedelta(days=6),
                            previous=friday - timedelta(days=7), following=friday + timedelta(days=7),
@@ -790,10 +817,9 @@ def class_overview():
             ORDER BY start_order DESC, mode ASC
         ''', (cutoff, TEACHER_TEST_SEAT, reset_id, TEACHER_TEST_SEAT, reset_id, TEACHER_TEST_SEAT)).fetchall()
         tickets = {row['seat']: row for row in connection.execute('''
-            SELECT seat, COUNT(*) AS total, SUM(gift_id IS NULL) AS available,
-                   COUNT(DISTINCT CASE WHEN gift_id IS NULL THEN stage END) AS stages
-            FROM reward_tickets WHERE seat BETWEEN 1 AND ? GROUP BY seat
-        ''', (TEACHER_TEST_SEAT,))}
+            SELECT seat, COUNT(*) AS available, MAX(stage=?) AS has_mixed
+            FROM available_reward_tickets WHERE seat BETWEEN 1 AND ? GROUP BY seat
+        ''', (rewards.MIXED_STAGE, TEACHER_TEST_SEAT))}
     latest = {}
     for record in records:
         mode, seat = record['mode'], record['seat']
@@ -820,16 +846,16 @@ def teacher_reward_records(seat):
         connection.execute('BEGIN IMMEDIATE')
         rewards.recover_unissued_tickets(connection, time.time())
         tickets = connection.execute(
-            'SELECT t.*, g.redeemed, r.hits FROM reward_tickets t '
-            'LEFT JOIN reward_games r ON r.id=t.game_id LEFT JOIN reward_gifts g ON g.id=t.gift_id '
-            'WHERE t.seat BETWEEN 1 AND ? AND (? IS NULL OR t.seat=?) ORDER BY t.earned, t.rowid',
+            'SELECT t.*, r.hits FROM available_reward_tickets t '
+            'LEFT JOIN reward_games r ON r.id=t.game_id '
+            'WHERE t.seat BETWEEN 1 AND ? AND (? IS NULL OR t.seat=?) ORDER BY t.earned, t.game_id',
             (TEACHER_TEST_SEAT if seat == TEACHER_TEST_SEAT else STUDENT_SEAT_LIMIT, seat, seat),
         ).fetchall()
     for ticket in tickets:
         rows[ticket['seat']].append(dict(
             stage=rewards.STAGE_LABELS.get(ticket['stage'], ticket['stage']),
             score=ticket['hits'].bit_count() if ticket['hits'] is not None else None,
-            at=taipei_time(ticket['earned']), redeemed=taipei_time(ticket['redeemed']),
+            at=taipei_time(ticket['earned']), is_mixed=ticket['stage'] == rewards.MIXED_STAGE,
             game_id=ticket['game_id'],
         ))
     return render_template('admin.html', mode='rewards', rows=rows, seat=seat,

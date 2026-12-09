@@ -38,8 +38,8 @@
           <p class="muted">尚無練習紀錄</p>
           {% endif %}
           <p class="admin-seat-tickets">
-            <a href="{{ url_for('admin', mode='rewards', seat=number) }}">已獲 {{ ticket.total if ticket else 0 }} 張券・可用 {{ ticket.available if ticket else 0 }} 張</a>
-            {% if ticket and ticket.stages >= class_summary.ticket_goal and not test %}<strong class="ticket-ready">可兌換</strong>{% endif %}
+            <a href="{{ url_for('admin', mode='rewards', seat=number) }}">可用 {{ ticket.available if ticket else 0 }} 張券</a>
+            {% if ticket and ticket.available >= class_summary.ticket_goal and ticket.has_mixed and not test %}<strong class="ticket-ready">可兌換</strong>{% endif %}
           </p>
           {% if not test %}<a href="{{ url_for('admin_weekly', seat=number) }}">每週學習分析</a>{% endif %}
         </article>
