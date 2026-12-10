@@ -8,7 +8,7 @@ from mixed_exam import EXAM_SIZE, SKILLS
 from sentence_scores import QUESTION_COUNT, STAGE_NAMES
 
 PLAY_SECONDS = 20
-HIT_GOAL = 28
+HIT_GOAL = 27
 TICKET_GOAL = 5
 UNLOCK_SCORE = 80
 STEP_MS = 700
