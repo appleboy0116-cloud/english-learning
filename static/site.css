@@ -87,6 +87,11 @@ p { line-height: 1.65; }
 }
 .task-card strong, .task-card small { display: block; }
 .task-card small { line-height: 1.45; }
+.redeem-reminder {
+  margin: .65rem 0 1rem; padding: .6rem .75rem;
+  background: #fff4d1; color: #67470e; border: 1px solid #efd280; border-radius: .75rem;
+  font-size: .9rem; line-height: 1.5;
+}
 .task-card:hover, .task-card[aria-pressed="true"] { border-color: currentColor; }
 .task-card[aria-pressed="true"] { box-shadow: 0 0 0 1px currentColor; }
 .task-icon {
