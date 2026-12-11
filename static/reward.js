@@ -110,8 +110,15 @@ function renderResult(data) {
   byId('mole-score').textContent = data.score;
   const result = byId('mole-result');
   const title = byId('mole-result-title');
-  title.textContent = data.earned ? '恭喜！獲得一張兌獎券'
-    : data.score >= goal ? '挑戰達標，這個區塊已領過兌獎券' : '挑戰結束，這次擊中 ' + data.score + ' 次';
+  const messages = {
+    issued: '恭喜！已取得本關兌獎券',
+    already_issued: '挑戰達標！本區塊已有一張券，不重複發放',
+    redeemed: '挑戰達標！本區塊的券已兌換並核銷',
+    pending: '挑戰達標，發券尚待確認，請重新結算',
+    below_goal: '挑戰結束，這次擊中 ' + data.score + ' 次',
+  };
+  title.textContent = messages[data.ticket_status] || (data.earned ? messages.issued :
+    data.score >= goal ? messages.already_issued : messages.below_goal);
   const progress = '可用 ' + data.ticket_count + ' 張券。';
   const message = data.count >= ticketGoal && data.has_mixed
     ? progress + ' 可以找老師兌換小禮物。'
@@ -120,7 +127,9 @@ function renderResult(data) {
   byId('mole-tickets').textContent = message;
   byId('mole-stages').textContent = data.stages.length ? data.stages.join('、') : '';
   result.hidden = false;
-  startButton.hidden = true;
+  startButton.hidden = data.ticket_status !== 'pending';
+  startButton.disabled = false;
+  if (!startButton.hidden) startButton.textContent = '重新確認兌獎券';
   status.textContent = '';
   title.focus();
 }

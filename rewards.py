@@ -140,9 +140,40 @@ def player_summary(db, game):
     }
 
 
+def ticket_status(db, game):
+    # Use the actual ticket ledger, not just the historical game.earned flag.
+    available = db.execute(
+        'SELECT game_id FROM available_reward_tickets WHERE seat=? AND stage=?',
+        (game['seat'], game['stage']),
+    ).fetchone()
+    if available and available['game_id'] == game['id']:
+        return 'issued'
+    if game['hits'].bit_count() < HIT_GOAL and not game['earned']:
+        return 'below_goal'
+    if available:
+        return 'already_issued'
+    redeemed = db.execute(
+        'SELECT 1 FROM reward_tickets WHERE seat=? AND stage=? AND gift_id IS NOT NULL',
+        (game['seat'], game['stage']),
+    ).fetchone()
+    if redeemed:
+        return 'redeemed'
+    return 'pending' if game['hits'].bit_count() >= HIT_GOAL else 'below_goal'
+
+
+TICKET_STATUS_LABELS = {
+    'issued': '已發券・可用',
+    'already_issued': '此區塊已有券，不重複發放',
+    'redeemed': '此區塊的券已核銷',
+    'below_goal': '未達發券門檻',
+    'pending': '達標但尚未發券',
+}
+
+
 def game_result(db, game):
-    return dict(done=True, score=game['hits'].bit_count(), earned=bool(game['earned']),
-                stage=STAGE_LABELS[game['stage']], **player_summary(db, game))
+    status = ticket_status(db, game)
+    return dict(done=True, score=game['hits'].bit_count(), earned=status == 'issued',
+                ticket_status=status, stage=STAGE_LABELS[game['stage']], **player_summary(db, game))
 
 
 def record_hit(db, game, turn, hole, arrival):

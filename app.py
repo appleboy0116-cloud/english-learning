@@ -350,8 +350,8 @@ def reward_play():
                 return jsonify(error='這次成績尚未達標，或作答紀錄同步中。請稍等再試。'), 403
             game = rewards.get_or_create_game(connection, *eligible, reset_id)
             if game['finished'] or now >= game['starts'] + rewards.PLAY_SECONDS:
-                if not game['finished']:
-                    game = rewards.finish_game(connection, game)
+                # Reconcile even if an older round was already marked finished.
+                game = rewards.finish_game(connection, game)
                 return jsonify(rewards.game_result(connection, game))
             return jsonify(
                 done=False, game_id=game['id'], stage=rewards.STAGE_LABELS[game['stage']],
@@ -374,7 +374,7 @@ def reward_play():
             remaining = game['starts'] + rewards.PLAY_SECONDS - now
             if remaining > 0:
                 return jsonify(wait_ms=round(remaining * 1000) + 50)
-            game = rewards.finish_game(connection, game)
+        game = rewards.finish_game(connection, game)
         return jsonify(rewards.game_result(connection, game))
 
 
@@ -887,6 +887,22 @@ def teacher_reward_records(seat):
             'WHERE t.seat BETWEEN 1 AND ? AND (? IS NULL OR t.seat=?) ORDER BY t.earned, t.game_id',
             (TEACHER_TEST_SEAT if seat == TEACHER_TEST_SEAT else STUDENT_SEAT_LIMIT, seat, seat),
         ).fetchall()
+        recent_games = {number: [] for number in selected}
+        games = connection.execute(
+            'SELECT * FROM (SELECT r.*, ROW_NUMBER() OVER '
+            '(PARTITION BY seat ORDER BY starts DESC, id DESC) AS position '
+            'FROM reward_games r WHERE seat BETWEEN 1 AND ? AND (? IS NULL OR seat=?) '
+            'AND (finished=1 OR starts+?<=?)) WHERE position<=5 ORDER BY starts DESC, id DESC',
+            (TEACHER_TEST_SEAT if seat == TEACHER_TEST_SEAT else STUDENT_SEAT_LIMIT,
+             seat, seat, rewards.PLAY_SECONDS, time.time()),
+        ).fetchall()
+        for game in games:
+            result = rewards.ticket_status(connection, game)
+            recent_games[game['seat']].append(dict(
+                stage=rewards.STAGE_LABELS.get(game['stage'], game['stage']),
+                score=game['hits'].bit_count(), at=datetime.fromtimestamp(game['starts'], TAIPEI).strftime('%m/%d %H:%M'),
+                status=rewards.TICKET_STATUS_LABELS[result],
+            ))
     for ticket in tickets:
         rows[ticket['seat']].append(dict(
             stage=rewards.STAGE_LABELS.get(ticket['stage'], ticket['stage']),
@@ -894,8 +910,8 @@ def teacher_reward_records(seat):
             at=taipei_time(ticket['earned']), is_mixed=ticket['stage'] == rewards.MIXED_STAGE,
             game_id=ticket['game_id'],
         ))
-    return render_template('admin.html', mode='rewards', rows=rows, seat=seat,
-                           ticket_goal=rewards.TICKET_GOAL, redeemed=request.args.get('redeemed'),
+    return render_template('admin.html', mode='rewards', rows=rows, seat=seat, recent_games=recent_games,
+                           hit_goal=rewards.HIT_GOAL, ticket_goal=rewards.TICKET_GOAL, redeemed=request.args.get('redeemed'),
                            test_seat=TEACHER_TEST_SEAT,
                            student_url=STUDENT_SITE_URL, csrf_token=session['teacher_csrf'])
 
