@@ -9,7 +9,8 @@ const progress = byId('exam-progress');
 const count = byId('exam-count');
 const clock = byId('exam-clock');
 const status = byId('exam-status');
-const storageKey = 'lesson5-mixed-exam';
+const examKind = document.querySelector('main').dataset.examKind || 'mixed';
+const storageKey = 'lesson5-' + examKind + '-exam';
 const points = 100 / count.max;
 let examId;
 let snapshot;
@@ -64,7 +65,7 @@ async function request(path, payload) {
   if (response.status === 404 || response.status === 410) return null;
   if (!response.ok) throw Error('連線失敗，請再試一次。');
   const data = await response.json();
-  data.receivedDeadline = Math.floor((sentAt + Date.now()) / 2) + data.remaining_ms;
+  data.receivedDeadline = data.remaining_ms == null ? null : Math.floor((sentAt + Date.now()) / 2) + data.remaining_ms;
   return data;
 }
 
@@ -103,7 +104,7 @@ function render(data) {
     }
     review.append(element('summary', '查看逐題結果'), list);
     panel.append(title, score);
-    if (metrics.score >= 80 && examId) panel.append(makeRewardLink({kind: 'mixed', id: examId, stage: 'all'}));
+    if (metrics.score >= 80 && examId) panel.append(makeRewardLink({kind: examKind, id: examId, stage: 'all'}));
     panel.append(review, button('再測一次', () => {
       history.replaceState(null, '', location.pathname + location.search);
       render(null);
@@ -252,7 +253,7 @@ async function update(payload, retry) {
   panel.querySelectorAll('button, input').forEach(control => { control.disabled = true; });
   status.textContent = '讀取中…';
   try {
-    const data = await request(payload.seat ? '/mixed/start' : '/mixed/state', payload);
+    const data = await request('/' + examKind + (payload.seat ? '/start' : '/state'), payload);
     if (data?.id) {
       history.replaceState(null, '', location.pathname + location.search);
       examId = data.id;
@@ -274,7 +275,7 @@ async function update(payload, retry) {
 
 function submit(value) {
   if (!snapshot || snapshot.done || busy) return;
-  if (Date.now() >= deadline) {
+  if (deadline !== null && Date.now() >= deadline) {
     tick();
     return;
   }
@@ -282,7 +283,7 @@ function submit(value) {
 }
 
 function tick() {
-  if (!snapshot || snapshot.done) return;
+  if (!snapshot || snapshot.done || deadline === null) return;
   const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
   clock.textContent = [Math.floor(seconds / 60), seconds % 60].map(part => String(part).padStart(2, '0')).join(':');
   clock.classList.toggle('urgent', seconds <= 60);

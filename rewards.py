@@ -4,7 +4,7 @@ import re
 import secrets
 import time
 
-from mixed_exam import EXAM_SIZE, SKILLS
+from mixed_exam import EXAM_SIZE, RANDOM_SIZE, SKILLS
 from sentence_scores import QUESTION_COUNT, STAGE_NAMES
 
 PLAY_SECONDS = 20
@@ -19,6 +19,7 @@ STAGE_LABELS = {
     **{f'skills:{stage}': label for stage, label in SKILLS.items()},
     **{f'sentences:{index}': label for index, label in enumerate(STAGE_NAMES)},
     MIXED_STAGE: '綜合測驗',
+    'random:all': '隨機測驗',
 }
 
 
@@ -98,12 +99,14 @@ def eligible_attempt(db, data, reset_id, cutoff, test_seat, skill_size):
         answers = [item for item in json.loads(row['answers']) if item['value']]
         expected = QUESTION_COUNT
     else:
-        row = db.execute('SELECT seat, reset_id, answers, deadline FROM mixed_exams WHERE id=?', (source,)).fetchone()
+        row = db.execute('SELECT seat, reset_id, questions, answers, deadline FROM mixed_exams WHERE id=?', (source,)).fetchone()
         if not row or (row['seat'] != test_seat and row['reset_id'] != reset_id):
             return None
         answers = json.loads(row['answers'])
-        expected = EXAM_SIZE
-        if row['deadline'] <= time.time():
+        expected = RANDOM_SIZE if category == 'random' else EXAM_SIZE
+        if len(json.loads(row['questions'])) != expected:
+            return None
+        if row['deadline'] and row['deadline'] <= time.time():
             answers += [{}] * (expected - len(answers))
     if len(answers) != expected or 100 * sum(bool(answer.get('correct')) for answer in answers) < UNLOCK_SCORE * expected:
         return None

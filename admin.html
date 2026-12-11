@@ -75,6 +75,7 @@
         <a href="{{ url_for('admin', seat=seat) }}">聽說讀寫</a>
         <a href="{{ url_for('admin', mode='sentences', seat=seat) }}">句型練習</a>
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}">綜合測驗</a>
+        <a href="{{ url_for('admin', mode='random', seat=seat) }}"{% if mode == 'random' %} aria-current="true"{% endif %}>隨機測驗</a>
         <a href="{{ url_for('admin', mode='rewards', seat=seat) }}" aria-current="true">兌獎券</a>
         <a href="{{ url_for('admin_weekly', seat=seat if seat != test_seat else None) }}">每週學習分析</a>
       </nav>
@@ -138,6 +139,7 @@
         <a href="{{ url_for('admin', seat=seat) }}"{% if mode == 'skills' %} aria-current="true"{% endif %}>聽說讀寫</a>
         <a href="{{ url_for('admin', mode='sentences', seat=seat) }}"{% if mode == 'sentences' %} aria-current="true"{% endif %}>句型練習</a>
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}"{% if mode == 'mixed' %} aria-current="true"{% endif %}>綜合測驗</a>
+        <a href="{{ url_for('admin', mode='random', seat=seat) }}"{% if mode == 'random' %} aria-current="true"{% endif %}>隨機測驗</a>
         <a href="{{ url_for('admin', mode='rewards', seat=seat) }}">兌獎券</a>
         <a href="{{ url_for('admin_weekly', seat=seat) }}">每週學習分析</a>
       </nav>
@@ -150,7 +152,7 @@
       </nav>
       <section class="panel">
         <h2>{{ (seat ~ ' 號') if seat else '全班' }}成績圖表</h2>
-        <p class="muted">以各座號最近一次{{ {'sentences': '各句型題型練習', 'mixed': '綜合測驗'}.get(mode, '聽說讀寫練習') }}計算。得分按總題數換算，答對率按實際有填答的題數計算。</p>
+        <p class="muted">以各座號最近一次{{ {'sentences': '各句型題型練習', 'mixed': '綜合測驗', 'random': '隨機測驗'}.get(mode, '聽說讀寫練習') }}計算。得分按總題數換算，答對率按實際有填答的題數計算。</p>
         {% for title, metric in chart.items() %}
           <section class="score-section"><h3>{{ title }}</h3>{{ score_bars(metric) }}</section>
         {% else %}<p class="muted">目前沒有可顯示的成績。</p>{% endfor %}
@@ -175,10 +177,10 @@
       </section>
       {% endif %}
       <section class="panel">
-        <h2>{{ {'sentences': '句型練習', 'mixed': '綜合測驗'}.get(mode, '聽說讀寫練習') }}紀錄</h2>
+        <h2>{{ {'sentences': '句型練習', 'mixed': '綜合測驗', 'random': '隨機測驗'}.get(mode, '聽說讀寫練習') }}紀錄</h2>
         {% for row in rows %}
         <details class="record">
-          {% if mode in ('sentences', 'mixed') %}
+          {% if mode in ('sentences', 'mixed', 'random') %}
           <summary>
             <strong>{{ row.seat }} 號</strong><span>{{ row.title }}</span>{{ practice_clock(row) }}
             {% if row.metrics %}<span>{{ '%g'|format(row.metrics.score) }}/100 分</span>{% endif %}
@@ -189,7 +191,7 @@
             {% for item in row["items"] %}
             <li>
               <strong>{{ '答對' if item.correct else '答錯' if item.value else '未作答' }}</strong>
-              <div>{% if mode == 'mixed' %}{{ item.title }}・{% endif %}{{ item.prompt }}</div>
+              <div>{% if mode in ('mixed', 'random') %}{{ item.title }}・{% endif %}{{ item.prompt }}</div>
               <div>答案 {{ item.expected }}</div>
               {% if item.value %}<div class="muted">作答 {{ item.value }}</div>{% endif %}
             </li>

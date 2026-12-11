@@ -56,6 +56,9 @@
           <a class="task-card tone-mixed" href="{{ url_for('mixed_exam_page') }}">
             <span class="task-icon" aria-hidden="true">{{ icons.mixed }}</span><span><strong>綜合測驗</strong><small>挑戰 25 題</small></span>
           </a>
+          <a class="task-card tone-random" href="{{ url_for('random_exam_page') }}">
+            <span class="task-icon" aria-hidden="true">🎲</span><span><strong>隨機測驗</strong><small>20 題・滿分 100</small></span>
+          </a>
         </nav>
         <p class="redeem-reminder">🎁 <strong>兌獎提醒</strong> 集滿 5 張不同區塊的兌獎券，其中至少 1 張須來自「綜合測驗」，才能兌換小禮物。</p>
       </section>
@@ -79,6 +82,7 @@
         <a id="study-sentence-link" class="secondary tone-sentences" href="/static/sentences.html"><span class="stage-icon" aria-hidden="true">{{ icons.sentences }}</span>句型練習</a>
         <div class="study-more">
           <a id="study-mixed-link" class="secondary tone-mixed" href="/mixed"><span class="stage-icon" aria-hidden="true">{{ icons.mixed }}</span>綜合測驗</a>
+          <a id="study-random-link" class="secondary tone-random" href="/random"><span class="stage-icon" aria-hidden="true">🎲</span>隨機測驗</a>
           <a id="study-weekly-link" class="secondary tone-weekly" target="_blank" rel="noopener" href="/weekly/1"><span class="stage-icon" aria-hidden="true">📊</span>每週學習分析</a>
         </div>
       </nav>

@@ -5,13 +5,14 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from fractions import Fraction
 
-from mixed_exam import EXAM_SIZE, SKILLS
+from mixed_exam import EXAM_SIZE, RANDOM_SIZE, SKILLS
 from sentence_scores import QUESTION_COUNT, STAGE_NAMES
 
 MIN_ANSWERS = 5
 STRONG_RATE = 80
 REVIEW_RATE = 70
 MIXED_LABEL = '綜合測驗'
+RANDOM_LABEL = '隨機測驗'
 ADVICE = {
     '聽力': '先聽一遍抓關鍵字，再跟讀原音，最後關掉文字重聽確認。',
     '口說': '先聽示範，再把重音和容易漏掉的尾音分開練，最後錄下整句回聽。',
@@ -22,6 +23,7 @@ ADVICE = {
     '句子填空手寫題': '先判斷缺的是哪一類詞，寫完再核對拼字與單複數。',
     '依題意作答': '先圈出題目的疑問詞，再用完整句子回應對應的訊息。',
     '句子重組': '先排主詞和動詞，再補上其他詞，最後檢查語序。',
+    RANDOM_LABEL: '訂正隨機測驗錯題，優先複習答錯的單字及句型。',
     MIXED_LABEL: '先重做本週綜合測驗的錯題，查閱題型明細，再重練錯誤較多的區塊。',
 }
 
@@ -81,7 +83,7 @@ def utc_timestamp(value):
 def week_report(db, seat, friday, zone):
     start = int(datetime.combine(friday, time.min, zone).timestamp())
     stop = int(datetime.combine(friday + timedelta(days=7), time.min, zone).timestamp())
-    metrics = {label: new_metric() for label in (*SKILLS.values(), *STAGE_NAMES, MIXED_LABEL)}
+    metrics = {label: new_metric() for label in (*SKILLS.values(), *STAGE_NAMES, MIXED_LABEL, RANDOM_LABEL)}
     mixed = {label: new_metric() for label in (*SKILLS.values(), *STAGE_NAMES)}
     estimated = 0
 
@@ -121,12 +123,14 @@ def week_report(db, seat, friday, zone):
     )
     for row in exams:
         fallback = utc_timestamp(row['started'])
-        for question, answer in zip(json.loads(row['questions']), json.loads(row['answers'])):
+        questions = json.loads(row['questions'])
+        exam_label = RANDOM_LABEL if len(questions) == RANDOM_SIZE else MIXED_LABEL
+        for question, answer in zip(questions, json.loads(row['answers'])):
             if not include(answer, fallback):
                 continue
-            count_answer(metrics[MIXED_LABEL], answer)
+            count_answer(metrics[exam_label], answer)
             label = question.get('title')
-            if label in mixed:
+            if exam_label == MIXED_LABEL and label in mixed:
                 count_answer(mixed[label], answer)
 
     rows = [summarize(label, metric) for label, metric in metrics.items()]
@@ -187,17 +191,18 @@ def weekly_leaderboard(db, friday, zone, now, seat_limit, questions_per_stage):
             record(row['seat'], items, QUESTION_COUNT, completed_at(items, utc_timestamp(row['updated'])))
 
     for exam in db.execute(
-        "SELECT seat, started, deadline, answers FROM mixed_exams "
+        "SELECT seat, started, deadline, questions, answers FROM mixed_exams "
         "WHERE seat BETWEEN 1 AND ? AND started < datetime(?, 'unixepoch')", (seat_limit, stop),
     ):
         items = json.loads(exam['answers'])
-        if len(items) == EXAM_SIZE:
+        size = len(json.loads(exam['questions']))
+        if len(items) == size:
             at = completed_at(items, utc_timestamp(exam['started']))
-        elif items and exam['deadline'] <= now:
+        elif items and exam['deadline'] and exam['deadline'] <= now:
             at = exam['deadline']
         else:
             continue
-        record(exam['seat'], items, EXAM_SIZE, at)
+        record(exam['seat'], items, size, at)
 
     rows = [r for r in totals.values() if r['correct'] * 100 >= LEADERBOARD_RATE * r['total']]
     def priority(row):

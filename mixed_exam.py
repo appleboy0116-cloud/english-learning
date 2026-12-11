@@ -4,17 +4,21 @@ from lesson import WORDS
 from sentence_scores import BANK, STAGE_NAMES, normalize_sentence, sentence_answer_key
 
 EXAM_SIZE = 25
+RANDOM_SIZE = 20
 EXAM_SECONDS = 600
 SKILLS = {'listen': '聽力', 'speak': '口說', 'read': '閱讀', 'write': '書寫'}
 
 
-def make_exam(previous):
+def make_exam(previous, size=EXAM_SIZE):
+    if size not in (EXAM_SIZE, RANDOM_SIZE):
+        raise ValueError("Invalid exam size")
+    per_skill = 2 if size == RANDOM_SIZE else 3
     old_words = {q['source'] for q in previous if q['kind'] in SKILLS}
-    words = iter(random.sample([i for i in range(len(WORDS)) if i not in old_words], 12))
+    words = iter(random.sample([i for i in range(len(WORDS)) if i not in old_words], per_skill * len(SKILLS)))
     meanings = sorted({word[1] for word in WORDS})
     questions = []
     for kind, title in SKILLS.items():
-        for _ in range(3):
+        for _ in range(per_skill):
             index = next(words)
             word, meaning, category, sentence = WORDS[index]
             question = {'kind': kind, 'title': title, 'source': index, 'expected': word}
@@ -32,7 +36,7 @@ def make_exam(previous):
                 question['prompt'] = f'{meaning}（{category}）'
             questions.append(question)
     used = {q['source'] for q in previous if q['kind'] not in SKILLS}
-    shorter = set(random.sample(range(len(STAGE_NAMES)), 2))
+    shorter = set(random.sample(range(len(STAGE_NAMES)), 3 if size == RANDOM_SIZE else 2))
     for stage, title in enumerate(STAGE_NAMES):
         pool = [i for i in BANK['stages'][stage]['ids'] if i not in used]
         for index in random.sample(pool, 2 if stage in shorter else 3):

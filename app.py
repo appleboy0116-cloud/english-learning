@@ -17,7 +17,7 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, ses
 
 from lesson import NOTES, WORDS
 from mixed_exam import (
-    EXAM_SECONDS, EXAM_SIZE, SKILLS as STAGES, answer_exam_question,
+    EXAM_SECONDS, EXAM_SIZE, RANDOM_SIZE, SKILLS as STAGES, answer_exam_question,
     exam_details, make_exam, public_question,
 )
 from sentence_scores import DURATION_SECONDS, QUESTION_COUNT, STAGE_NAMES, grade_sentence_round
@@ -399,22 +399,31 @@ def mixed_exam_page():
                            question_count=EXAM_SIZE, minutes=EXAM_SECONDS // 60)
 
 
+@app.get('/random')
+def random_exam_page():
+    seat = request.args.get('seat', type=int)
+    return render_template('mixed.html', seat=seat, seat_limit=TEACHER_TEST_SEAT,
+                           question_count=RANDOM_SIZE, random_exam=True)
+
+
+@app.post('/random/start')
 @app.post('/mixed/start')
 def start_mixed_exam():
     data = request.get_json()
     seat = data.get('seat') if isinstance(data, dict) else None
     if type(seat) is not int or not 1 <= seat <= TEACHER_TEST_SEAT:
         abort(400)
+    size = RANDOM_SIZE if request.path == '/random/start' else EXAM_SIZE
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         reset_id, _ = practice_reset(connection)
         previous = connection.execute(
-            'SELECT questions FROM mixed_exams WHERE reset_id=? AND seat=? ORDER BY rowid DESC LIMIT 1',
-            (reset_id, seat),
+            'SELECT questions FROM mixed_exams WHERE reset_id=? AND seat=? AND json_array_length(questions)=? ORDER BY rowid DESC LIMIT 1',
+            (reset_id, seat, size),
         ).fetchone()
-        questions = make_exam(json.loads(previous['questions']) if previous else [])
+        questions = make_exam(json.loads(previous['questions']) if previous else [], size)
         exam_id = secrets.token_urlsafe(24)
-        deadline = time.time() + EXAM_SECONDS
+        deadline = 0 if size == RANDOM_SIZE else time.time() + EXAM_SECONDS
         connection.execute(
             'INSERT INTO mixed_exams(id, seat, reset_id, deadline, questions) VALUES (?, ?, ?, ?, ?)',
             (exam_id, seat, reset_id, deadline, json.dumps(questions, ensure_ascii=False)),
@@ -423,14 +432,16 @@ def start_mixed_exam():
 
 
 def mixed_snapshot(seat, deadline, questions, answers):
-    remaining = max(0, round((deadline - time.time()) * 1000))
-    if len(answers) == EXAM_SIZE or not remaining:
-        return dict(seat=seat, done=True, expired=len(answers) < EXAM_SIZE, metrics=score_metrics(answers, EXAM_SIZE),
+    size = len(questions)
+    remaining = max(0, round((deadline - time.time()) * 1000)) if deadline else None
+    if len(answers) == size or remaining == 0:
+        return dict(seat=seat, done=True, expired=len(answers) < size, metrics=score_metrics(answers, size),
                     details=exam_details(questions, answers))
     return dict(seat=seat, done=False, remaining_ms=remaining, index=len(answers),
                 question=public_question(questions[len(answers)]))
 
 
+@app.post('/random/state')
 @app.post('/mixed/state')
 def mixed_exam_state():
     data = request.get_json()
@@ -447,12 +458,15 @@ def mixed_exam_state():
         if exam['seat'] != TEACHER_TEST_SEAT and exam['reset_id'] != reset_id:
             abort(410)
         questions, answers = json.loads(exam['questions']), json.loads(exam['answers'])
+        size = RANDOM_SIZE if request.path == '/random/state' else EXAM_SIZE
+        if len(questions) != size:
+            abort(404)
         if submitting:
             index, value = data['index'], data.get('value')
-            if (type(index) is not int or not 0 <= index < EXAM_SIZE
+            if (type(index) is not int or not 0 <= index < size
                     or index > len(answers) or not isinstance(value, str) or len(value) > 250):
                 abort(400)
-            if index == len(answers) and time.time() < exam['deadline']:
+            if index == len(answers) and (not exam['deadline'] or time.time() < exam['deadline']):
                 value = value.strip()
                 answered_at = int(time.time())
                 answers.append({'value': value, 'correct': answer_exam_question(questions[index], value, normalize),
@@ -658,8 +672,8 @@ def teacher_records():
         seat = None
     if mode == 'sentences':
         return teacher_sentence_records(seat, page)
-    if mode == 'mixed':
-        return teacher_mixed_records(seat, page)
+    if mode in ('mixed', 'random'):
+        return teacher_mixed_records(seat, page, mode)
     clause, parameters = ('AND seat=?', (seat,)) if seat is not None else ('', ())
     with database() as connection:
         connection.execute('BEGIN')
@@ -846,7 +860,7 @@ def class_overview():
             FROM sentence_sessions s LEFT JOIN practice_activity a ON a.kind='sentences' AND a.attempt_id=s.id
             WHERE s.rowid IN (SELECT MAX(rowid) FROM sentence_sessions WHERE reset_id=? AND seat BETWEEN 1 AND ? GROUP BY seat)
             UNION ALL
-            SELECT 'mixed', s.seat, s.started, NULL, s.answers, a.last_answer, NULL,
+            SELECT CASE WHEN s.deadline=0 THEN 'random' ELSE 'mixed' END, s.seat, s.started, NULL, s.answers, a.last_answer, NULL,
                    CAST(strftime('%s', s.started) AS INTEGER)
             FROM mixed_exams s LEFT JOIN practice_activity a ON a.kind='mixed' AND a.attempt_id=s.id
             WHERE s.rowid IN (SELECT MAX(rowid) FROM mixed_exams WHERE reset_id=? AND seat BETWEEN 1 AND ? GROUP BY seat)
@@ -968,14 +982,16 @@ def teacher_sentence_records(seat, page):
                            chart=chart, student_url=STUDENT_SITE_URL, csrf_token=session['teacher_csrf'])
 
 
-def teacher_mixed_records(seat, page):
+def teacher_mixed_records(seat, page, mode='mixed'):
+    size = RANDOM_SIZE if mode == 'random' else EXAM_SIZE
+    label = '隨機測驗' if mode == 'random' else '綜合測驗'
     seat_filter = 'AND seat=?' if seat is not None else ''
     with database() as connection:
         connection.execute('BEGIN')
         reset_id, _ = practice_reset(connection)
         scope = (reset_id, STUDENT_SEAT_LIMIT)
         filters = (*scope, *((seat,) if seat is not None else ()))
-        active = 'FROM mixed_exams WHERE reset_id=? AND seat BETWEEN 1 AND ?'
+        active = f'FROM mixed_exams WHERE reset_id=? AND seat BETWEEN 1 AND ? AND json_array_length(questions)={size}'
         totals = {row['seat']: row['count'] for row in connection.execute(
             f'SELECT seat, COUNT(*) AS count {active} GROUP BY seat', scope
         )}
@@ -993,14 +1009,14 @@ def teacher_mixed_records(seat, page):
     for record in records[:25]:
         questions, answers = json.loads(record['questions']), json.loads(record['answers'])
         has_answers = any(item.get('value') or item.get('correct') for item in answers)
-        status = '已完成' if len(answers) == EXAM_SIZE else '已截止' if now >= record['deadline'] else '綜合測驗'
+        status = '已完成' if len(answers) == size else '已截止' if record['deadline'] and now >= record['deadline'] else label
         rows.append(dict(seat=record['seat'], title=status, items=exam_details(questions, answers),
-                         metrics=score_metrics(answers, EXAM_SIZE),
+                         metrics=score_metrics(answers, size),
                          **practice_times(record['started'], record['last_answer'], has_answers, now)))
-    chart = {'綜合測驗': score_metrics(
-        [item for row in latest for item in json.loads(row['answers'])], len(latest) * EXAM_SIZE,
+    chart = {label: score_metrics(
+        [item for row in latest for item in json.loads(row['answers'])], len(latest) * size,
     )} if latest else {}
-    return render_template('admin.html', mode='mixed', rows=rows, totals=totals,
+    return render_template('admin.html', mode=mode, rows=rows, totals=totals,
                            seat=seat, page=page, has_next=len(records) > 25,
                            chart=chart, student_url=STUDENT_SITE_URL, csrf_token=session['teacher_csrf'])
 

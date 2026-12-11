@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>綜合測驗｜國一英語闖關</title>
+  <title>{{ "隨機測驗" if random_exam else "綜合測驗" }}｜國一英語闖關</title>
   <link rel="stylesheet" href="/static/site.css">
   <script src="/static/game-sound.js" defer></script>
   <script src="/static/reward-link.js" defer></script>
@@ -14,14 +14,14 @@
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
     <div class="topbar-actions">
       <button type="button" class="secondary" data-game-sound aria-label="操作音效" hidden>音效</button>
-      <a class="text-link" href="/">回首頁</a>
+      <a class="text-link" href="/lesson/5">回 L5 首頁</a>
     </div>
   </header>
-  <main>
+  <main data-exam-kind="{{ 'random' if random_exam else 'mixed' }}">
     <section class="panel quiz-panel">
-      <h1>綜合測驗</h1>
+      <h1>{{ "隨機測驗" if random_exam else "綜合測驗" }}</h1>
       <div id="exam-intro">
-        <p>聽說讀寫與五種句型｜共 {{ question_count }} 題・限時 {{ minutes }} 分鐘・滿分 100 分</p>
+        <p>聽說讀寫與五種句型｜共 {{ question_count }} 題{% if random_exam %}・每題 5 分・不限時{% else %}・限時 {{ minutes }} 分鐘{% endif %}・滿分 100 分</p>
         <form id="exam-start" class="controls">
           <label class="mixed-seat">座號
             <select id="exam-seat" required>
@@ -37,7 +37,7 @@
       <div id="exam-progress" hidden>
         <div class="quiz-heading">
           <p id="exam-position"></p>
-          <span id="exam-clock" class="clock" role="timer" aria-label="剩餘時間"></span>
+          <span id="exam-clock" class="clock"{% if random_exam %} hidden{% endif %} role="timer" aria-label="剩餘時間"></span>
         </div>
         <progress id="exam-count" max="{{ question_count }}" value="0" aria-label="測驗進度"></progress>
       </div>
