@@ -403,7 +403,7 @@ def mixed_exam_page():
 def random_exam_page():
     seat = request.args.get('seat', type=int)
     return render_template('mixed.html', seat=seat, seat_limit=TEACHER_TEST_SEAT,
-                           question_count=RANDOM_SIZE, random_exam=True)
+                           question_count=RANDOM_SIZE, minutes=EXAM_SECONDS // 60, random_exam=True)
 
 
 @app.post('/random/start')
@@ -423,7 +423,7 @@ def start_mixed_exam():
         ).fetchone()
         questions = make_exam(json.loads(previous['questions']) if previous else [], size)
         exam_id = secrets.token_urlsafe(24)
-        deadline = 0 if size == RANDOM_SIZE else time.time() + EXAM_SECONDS
+        deadline = time.time() + EXAM_SECONDS
         connection.execute(
             'INSERT INTO mixed_exams(id, seat, reset_id, deadline, questions) VALUES (?, ?, ?, ?, ?)',
             (exam_id, seat, reset_id, deadline, json.dumps(questions, ensure_ascii=False)),
@@ -449,8 +449,9 @@ def mixed_exam_state():
     if not isinstance(exam_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{32}', exam_id):
         abort(400)
     submitting = 'index' in data
+    random_mode = request.path == '/random/state'
     with database() as connection:
-        connection.execute('BEGIN IMMEDIATE' if submitting else 'BEGIN')
+        connection.execute('BEGIN IMMEDIATE' if submitting or random_mode else 'BEGIN')
         exam = connection.execute('SELECT * FROM mixed_exams WHERE id=?', (exam_id,)).fetchone()
         if not exam:
             abort(404)
@@ -458,15 +459,21 @@ def mixed_exam_state():
         if exam['seat'] != TEACHER_TEST_SEAT and exam['reset_id'] != reset_id:
             abort(410)
         questions, answers = json.loads(exam['questions']), json.loads(exam['answers'])
-        size = RANDOM_SIZE if request.path == '/random/state' else EXAM_SIZE
+        size = RANDOM_SIZE if random_mode else EXAM_SIZE
         if len(questions) != size:
             abort(404)
+        deadline = exam['deadline']
+        # Legacy untimed attempts get a deadline on first return. Completed
+        # attempts keep their historical score and are never retroactively timed.
+        if random_mode and not deadline and len(answers) < size:
+            deadline = time.time() + EXAM_SECONDS
+            connection.execute('UPDATE mixed_exams SET deadline=? WHERE id=?', (deadline, exam_id))
         if submitting:
             index, value = data['index'], data.get('value')
             if (type(index) is not int or not 0 <= index < size
                     or index > len(answers) or not isinstance(value, str) or len(value) > 250):
                 abort(400)
-            if index == len(answers) and (not exam['deadline'] or time.time() < exam['deadline']):
+            if index == len(answers) and (not deadline or time.time() < deadline):
                 value = value.strip()
                 answered_at = int(time.time())
                 answers.append({'value': value, 'correct': answer_exam_question(questions[index], value, normalize),
@@ -477,7 +484,7 @@ def mixed_exam_state():
                 )
                 if value:
                     record_practice_activity(connection, 'mixed', exam_id, answered_at)
-    return jsonify(mixed_snapshot(exam['seat'], exam['deadline'], questions, answers))
+    return jsonify(mixed_snapshot(exam['seat'], deadline, questions, answers))
 
 
 @app.post('/sentence/start')
@@ -860,7 +867,7 @@ def class_overview():
             FROM sentence_sessions s LEFT JOIN practice_activity a ON a.kind='sentences' AND a.attempt_id=s.id
             WHERE s.rowid IN (SELECT MAX(rowid) FROM sentence_sessions WHERE reset_id=? AND seat BETWEEN 1 AND ? GROUP BY seat)
             UNION ALL
-            SELECT CASE WHEN s.deadline=0 THEN 'random' ELSE 'mixed' END, s.seat, s.started, NULL, s.answers, a.last_answer, NULL,
+            SELECT CASE WHEN json_array_length(s.questions)=20 THEN 'random' ELSE 'mixed' END, s.seat, s.started, NULL, s.answers, a.last_answer, NULL,
                    CAST(strftime('%s', s.started) AS INTEGER)
             FROM mixed_exams s LEFT JOIN practice_activity a ON a.kind='mixed' AND a.attempt_id=s.id
             WHERE s.rowid IN (SELECT MAX(rowid) FROM mixed_exams WHERE reset_id=? AND seat BETWEEN 1 AND ? GROUP BY seat)
