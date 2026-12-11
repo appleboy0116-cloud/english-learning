@@ -46,6 +46,42 @@
         </div>
       </a>
     </nav>
+    <section class="panel leaderboard" aria-labelledby="leaderboard-title">
+      <div class="leaderboard-heading">
+        <div>
+          <p class="eyebrow" lang="en">WEEKLY LEADERBOARD</p>
+          <h2 id="leaderboard-title">🏆 每週得分通過率排行榜</h2>
+          <p class="leaderboard-date">{{ week_start.strftime('%Y/%m/%d') }} ～ {{ week_end.strftime('%m/%d') }}</p>
+        </div>
+        <span class="leaderboard-badge">入榜門檻 {{ leaderboard_rate }}%</span>
+      </div>
+      {% if rankings %}
+      <table class="leaderboard-table">
+        <thead><tr><th scope="col">名次</th><th scope="col">座號</th><th scope="col">總答對率</th><th scope="col">完成測驗</th></tr></thead>
+        <tbody>
+          {% for row in rankings %}
+          <tr class="rank-{{ row.rank }}">
+            <td>{% if row.rank == 1 %}🥇{% elif row.rank == 2 %}🥈{% elif row.rank == 3 %}🥉{% endif %} {{ row.rank }}</td>
+            <th scope="row">{{ row.seat }} 號</th>
+            <td><strong>{{ '%.1f'|format(row.rate) }}%</strong><small>{{ row.correct }}/{{ row.total }} 題</small></td>
+            <td>{{ row.tests }} 份</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="leaderboard-empty">本週尚無達到入榜標準的紀錄。完成練習、挑戰進榜吧！</p>
+      {% endif %}
+      <div class="leaderboard-rules">
+        <h3>📋 排行榜公開標準</h3>
+        <ul>
+          <li>每週五 00:00 至隔週四 23:59（台灣時間），依測驗完成時間統計，每週五重新計算排名。</li>
+          <li>至少完成一份測驗，包含聽、說、讀、寫、句型各大題及綜合測驗。所有已完成的測驗均納入統計，不只採計高分。</li>
+          <li><strong>總答對率＝累計答對題數 ÷ 累計測驗總題數 × 100%；達 {{ leaderboard_rate }}% 以上（含）即可入榜。</strong> 每題同等權重，逾時、跳過與未作答均不算答對。未完成的個別練習不計；已作答且到時結算的綜合測驗仍計。</li>
+          <li>答對率高者優先；答對率相同時，完成測驗較多者優先，兩者皆相同則並列。僅公布達標的學生座號，不含 13 號教師測試。</li>
+        </ul>
+      </div>
+    </section>
     {% endif %}
   </main>
 </body>

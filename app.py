@@ -22,7 +22,8 @@ from mixed_exam import (
 )
 from sentence_scores import DURATION_SECONDS, QUESTION_COUNT, STAGE_NAMES, grade_sentence_round
 import rewards
-from weekly import MIN_ANSWERS, REVIEW_RATE, STRONG_RATE, selected_week, week_report
+from weekly import (LEADERBOARD_RATE, MIN_ANSWERS, REVIEW_RATE, STRONG_RATE, friday_of,
+                    selected_week, week_report, weekly_leaderboard)
 
 app = Flask(__name__, template_folder='.')
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
@@ -164,7 +165,14 @@ def response_headers(response):
 
 @app.get('/')
 def home():
-    return render_template('courses.html')
+    now = time.time()
+    friday = friday_of(datetime.fromtimestamp(now, TAIPEI).date())
+    with database() as connection:
+        connection.execute('BEGIN')
+        rankings = weekly_leaderboard(connection, friday, TAIPEI, now,
+                                      STUDENT_SEAT_LIMIT, QUESTIONS_PER_STAGE)
+    return render_template('courses.html', rankings=rankings, week_start=friday,
+                           week_end=friday + timedelta(days=6), leaderboard_rate=LEADERBOARD_RATE)
 
 
 @app.get('/lesson/5')

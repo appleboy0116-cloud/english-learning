@@ -3,8 +3,10 @@
 import json
 from datetime import date, datetime, time, timedelta, timezone
 
-from mixed_exam import SKILLS
-from sentence_scores import STAGE_NAMES
+from fractions import Fraction
+
+from mixed_exam import EXAM_SIZE, SKILLS
+from sentence_scores import QUESTION_COUNT, STAGE_NAMES
 
 MIN_ANSWERS = 5
 STRONG_RATE = 80
@@ -141,3 +143,72 @@ def week_report(db, seat, friday, zone):
         'correct': sum(row['correct'] for row in rows),
         'estimated': estimated, 'advice': ADVICE,
     }
+
+
+LEADERBOARD_RATE = 75
+
+
+def weekly_leaderboard(db, friday, zone, now, seat_limit, questions_per_stage):
+    """Rank completed assessments by total correct questions, not mean attempt scores."""
+    start = datetime.combine(friday, time.min, zone).timestamp()
+    stop = datetime.combine(friday + timedelta(days=7), time.min, zone).timestamp()
+    totals = {}
+
+    def completed_at(answers, fallback):
+        return max((a['answered_at'] for a in answers if a.get('answered_at') is not None),
+                   default=fallback)
+
+    def record(seat, answers, size, at):
+        if not start <= at < stop or at > now:
+            return
+        row = totals.setdefault(seat, dict(seat=seat, correct=0, total=0, tests=0))
+        row['correct'] += sum(bool(a.get('correct')) for a in answers)
+        row['total'] += size
+        row['tests'] += 1
+
+    for run in db.execute(
+        "SELECT seat, started, answers FROM runs WHERE seat BETWEEN 1 AND ? "
+        "AND started < datetime(?, 'unixepoch')", (seat_limit, stop),
+    ):
+        answers = json.loads(run['answers'])
+        for skill in SKILLS:
+            items = [answers.get(f'{skill}-{i}') for i in range(questions_per_stage)]
+            if all(a is not None for a in items):
+                record(run['seat'], items, questions_per_stage,
+                       completed_at(items, utc_timestamp(run['started'])))
+
+    for row in db.execute(
+        'SELECT s.seat, s.started, r.answers, r.updated FROM sentence_sessions s '
+        'JOIN sentence_results r ON r.session_id=s.id '
+        'WHERE s.seat BETWEEN 1 AND ? AND s.started<?', (seat_limit, stop),
+    ):
+        items = json.loads(row['answers'])
+        if len(items) == QUESTION_COUNT and all(a.get('value') or a.get('correct') for a in items):
+            record(row['seat'], items, QUESTION_COUNT, completed_at(items, utc_timestamp(row['updated'])))
+
+    for exam in db.execute(
+        "SELECT seat, started, deadline, answers FROM mixed_exams "
+        "WHERE seat BETWEEN 1 AND ? AND started < datetime(?, 'unixepoch')", (seat_limit, stop),
+    ):
+        items = json.loads(exam['answers'])
+        if len(items) == EXAM_SIZE:
+            at = completed_at(items, utc_timestamp(exam['started']))
+        elif items and exam['deadline'] <= now:
+            at = exam['deadline']
+        else:
+            continue
+        record(exam['seat'], items, EXAM_SIZE, at)
+
+    rows = [r for r in totals.values() if r['correct'] * 100 >= LEADERBOARD_RATE * r['total']]
+    def priority(row):
+        return (Fraction(row['correct'], row['total']), row['tests'])
+    rows.sort(key=lambda r: (-priority(r)[0], -r['tests'], r['seat']))
+    previous = None
+    for index, row in enumerate(rows, 1):
+        key = priority(row)
+        if key != previous:
+            rank = index
+        previous = key
+        row['rank'] = rank
+        row['rate'] = float(key[0] * 100)
+    return rows

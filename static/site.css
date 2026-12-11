@@ -270,3 +270,32 @@ summary { cursor: pointer; font-weight: 750; }
 @media (max-width: 25rem) {
   .options { grid-template-columns: 1fr; }
 }
+
+/* Weekly course-home leaderboard */
+.leaderboard { margin-top: 1rem; }
+.leaderboard-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.leaderboard-heading h2 { margin: .15rem 0; }
+.leaderboard-date { margin: .25rem 0 .6rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.leaderboard-badge { border-radius: 2rem; padding: .4rem .8rem; background: #ffdf83; color: #654500; font-weight: 750; white-space: nowrap; }
+.leaderboard-table { width: 100%; border-collapse: separate; border-spacing: 0 .35rem; font-variant-numeric: tabular-nums; text-align: center; }
+.leaderboard-table thead { color: var(--muted); font-size: .86rem; }
+.leaderboard-table :is(td, th) { padding: .55rem .3rem; }
+.leaderboard-table tbody :is(td, th) { background: #f5f3fe; }
+.leaderboard-table tbody .rank-1 :is(td, th) { background: #fff1c5; }
+.leaderboard-table tbody .rank-2 :is(td, th) { background: #edf0fa; }
+.leaderboard-table tbody .rank-3 :is(td, th) { background: #ffe8d8; }
+.leaderboard-table tbody td:first-child { border-radius: .6rem 0 0 .6rem; }
+.leaderboard-table tbody td:last-child { border-radius: 0 .6rem .6rem 0; }
+.leaderboard-table strong { color: var(--green); font-size: 1.08rem; }
+.leaderboard-table small { display: block; color: var(--muted); font-size: .78rem; }
+.leaderboard-empty { text-align: center; background: var(--mint); border-radius: .7rem; padding: .9rem; margin: .6rem 0; }
+.leaderboard-rules { background: #faf9ff; border: 1px solid var(--line); border-radius: .8rem; padding: .75rem .9rem; margin-top: .65rem; }
+.leaderboard-rules h3 { margin: 0 0 .4rem; }
+.leaderboard-rules ul { padding-left: 1.2rem; margin: 0; font-size: .9rem; }
+.leaderboard-rules li + li { margin-top: .35rem; }
+@media (max-width: 44rem) {
+  .leaderboard-heading { justify-content: center; text-align: center; }
+  .leaderboard-heading h2 { font-size: 1.15rem; }
+  .leaderboard-table :is(td, th) { padding-inline: .1rem; font-size: .82rem; }
+  .leaderboard-table strong { font-size: .98rem; }
+}
