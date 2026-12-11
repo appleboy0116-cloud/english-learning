@@ -27,6 +27,7 @@ ADVICE = {
     MIXED_LABEL: '先重做本週綜合測驗的錯題，查閱題型明細，再重練錯誤較多的區塊。',
 }
 
+ADVICE.update({'L6 ' + label: ADVICE[label] for label in SKILLS.values()})
 
 def friday_of(day):
     return day - timedelta(days=(day.weekday() - 4) % 7)
@@ -83,7 +84,7 @@ def utc_timestamp(value):
 def week_report(db, seat, friday, zone):
     start = int(datetime.combine(friday, time.min, zone).timestamp())
     stop = int(datetime.combine(friday + timedelta(days=7), time.min, zone).timestamp())
-    metrics = {label: new_metric() for label in (*SKILLS.values(), *STAGE_NAMES, MIXED_LABEL, RANDOM_LABEL)}
+    metrics = {label: new_metric() for label in (*SKILLS.values(), *('L6 ' + label for label in SKILLS.values()), *STAGE_NAMES, MIXED_LABEL, RANDOM_LABEL)}
     mixed = {label: new_metric() for label in (*SKILLS.values(), *STAGE_NAMES)}
     estimated = 0
 
@@ -98,14 +99,14 @@ def week_report(db, seat, friday, zone):
         return False
 
     runs = db.execute(
-        "SELECT started, answers FROM runs WHERE seat=? AND started < datetime(?, 'unixepoch')", (seat, stop)
+        "SELECT started, answers, lesson FROM runs WHERE seat=? AND started < datetime(?, 'unixepoch')", (seat, stop)
     )
     for row in runs:
         fallback = utc_timestamp(row['started'])
         for key, answer in json.loads(row['answers']).items():
             label = SKILLS.get(key.split('-', 1)[0])
             if label and include(answer, fallback):
-                count_answer(metrics[label], answer)
+                count_answer(metrics['L6 ' + label if row['lesson'] == 6 else label], answer)
 
     sentences = db.execute(
         'SELECT s.started, r.stage, r.answers FROM sentence_sessions s '

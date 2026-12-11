@@ -20,7 +20,7 @@
         <article class="admin-seat-summary" id="overview-seat-{{ number }}">
           <h3>{{ number }} 號{% if test %} <small>教師測試</small>{% endif %}</h3>
           {% if activity %}
-          {% set category = {'skills':'聽說讀寫','sentences':'句型練習','mixed':'綜合測驗','random':'隨機測驗'}[activity.mode] %}
+          {% set category = {'skills':'L5 聽說讀寫','lesson6':'L6 聽說讀寫','sentences':'句型練習','mixed':'綜合測驗','random':'隨機測驗'}[activity.mode] %}
           <p class="muted">
             {% if test %}{{ category }}{% else %}<a href="{{ url_for('admin', mode=activity.mode, seat=number) }}">{{ category }}</a>{% endif %}
           </p>

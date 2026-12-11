@@ -1,7 +1,9 @@
 'use strict';
 
 const byId = id => document.getElementById(id);
-const { words, stages, stageTimeLimits, stageSize } = JSON.parse(byId('lesson').textContent);
+const { words, lesson = 5, stages, stageTimeLimits, stageSize } = JSON.parse(byId('lesson').textContent);
+const lessonPath = `/lesson/${lesson}`;
+const rewardKind = lesson === 6 ? "skills6" : "skills";
 const stageKeys = Object.keys(stages);
 const total = stageKeys.length * stageSize;
 const nav = byId('stage-nav');
@@ -55,7 +57,7 @@ function stopAudio() {
 function playAudio(index, done) {
   GameSound.quiet();
   stopAudio();
-  const audio = new Audio(`/static/audio/${index}.mp3`);
+  const audio = new Audio(lesson === 6 ? `/lesson/6/audio/${index}.mp3` : `/static/audio/${index}.mp3`);
   currentAudio = audio;
   audio.playbackRate = Number(byId('speed').value);
   function finish(success) {
@@ -115,7 +117,7 @@ function showStage() {
     const correct = [...answers].filter(([key, result]) => key.startsWith(stage + '-') && result.correct).length;
     const stageScore = 100 * correct / stageSize;
     quiz.append(element('p', `得分 ${stageScore}/100 分・答對 ${correct}/${stageSize} 題`, 'answer-result'));
-    if (stageScore >= 80) quiz.append(makeRewardLink({kind: 'skills', id: runId, stage}));
+    if (stageScore >= 80) quiz.append(makeRewardLink({kind: rewardKind, id: runId, stage}));
     const next = stageKeys.find(key => count(key) < stageSize);
     if (next) {
       quiz.append(button(`練習${stages[next]}`, 'primary', () => openStage(next)));
@@ -129,7 +131,7 @@ function showStage() {
       const right = [...answers].filter(([id, result]) => id.startsWith(key + '-') && result.correct).length;
       const line = element('li', `${stages[key]} ${100 * right / stageSize}/100 分・答對 ${right}/${stageSize} 題`);
       if (key !== stage && 100 * right >= 80 * stageSize) {
-        line.append(' ', makeRewardLink({kind: 'skills', id: runId, stage: key}));
+        line.append(' ', makeRewardLink({kind: rewardKind, id: runId, stage: key}));
       }
       results.append(line);
     }
@@ -411,12 +413,12 @@ homePractice.addEventListener('click', event => {
   homePractice.querySelectorAll('button').forEach(item => {
     item.setAttribute('aria-pressed', String(item === entry));
   });
-  byId('seat-instructions').textContent = `請選擇座號後進入${stages[startingStage]}練習。`;
+  byId('seat-instructions').textContent = `請選擇座號後進入${stages[startingStage] || "單字點讀"}練習。`;
   byId('seats').querySelector('button').focus();
 });
 
 function exitPractice() {
-  history.replaceState(null, '', '/lesson/5');
+  history.replaceState(null, '', lessonPath);
   location.reload();
 }
 
@@ -427,9 +429,11 @@ function showRun(run, stage) {
   Object.entries(run.answers || {}).forEach(([key, answer]) => answers.set(key, answer));
   const seatButton = byId('seats').querySelector(`button[value="${run.seat}"]`);
   byId('seat-label').textContent = seatButton?.dataset.studyLabel || `${run.seat} 號同學`;
-  byId('study-sentence-link').href = `/static/sentences.html?seat=${run.seat}`;
-  byId('study-mixed-link').href = `/mixed?seat=${run.seat}`;
-  byId('study-random-link').href = `/random?seat=${run.seat}`;
+  if (lesson === 5) {
+    byId('study-sentence-link').href = `/static/sentences.html?seat=${run.seat}`;
+    byId('study-mixed-link').href = `/mixed?seat=${run.seat}`;
+    byId('study-random-link').href = `/random?seat=${run.seat}`;
+  }
   byId('study-weekly-link').href = `/weekly/${run.seat}`;
   byId('sign-in').hidden = true;
   byId('study').hidden = false;
@@ -447,8 +451,8 @@ byId('seats').addEventListener('click', async event => {
   entries.forEach(item => { item.disabled = true; });
   status.textContent = '正在準備本次練習…';
   try {
-    const run = await post('/login', { seat: Number(seatButton.value) });
-    history.replaceState(null, '', '/lesson/5');
+    const run = await post('/login', { seat: Number(seatButton.value), lesson });
+    history.replaceState(null, '', lessonPath);
     showRun(run, startingStage);
   } catch (error) {
     status.textContent = error.message;
@@ -487,7 +491,7 @@ byId('exit-study').addEventListener('click', exitPractice);
   controls.forEach(control => { control.disabled = true; });
   status.textContent = '正在恢復原本的練習…';
   try {
-    const run = await post('/resume', {run_id: resume});
+    const run = await post('/resume', {run_id: resume, lesson});
     const stage = stageKeys.includes(params.get('stage')) ? params.get('stage') : 'vocab';
     showRun(run, stage);
     status.textContent = '';

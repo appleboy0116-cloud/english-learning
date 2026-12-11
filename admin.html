@@ -72,7 +72,8 @@
       </section>
     {% elif mode == 'rewards' %}
       <nav class="seat-filter" aria-label="練習類別">
-        <a href="{{ url_for('admin', seat=seat) }}">聽說讀寫</a>
+        <a href="{{ url_for('admin', seat=seat) }}">L5 聽說讀寫</a>
+        <a href="{{ url_for('admin', mode='lesson6', seat=seat) }}"{% if mode == 'lesson6' %} aria-current="true"{% endif %}>L6 聽說讀寫</a>
         <a href="{{ url_for('admin', mode='sentences', seat=seat) }}">句型練習</a>
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}">綜合測驗</a>
         <a href="{{ url_for('admin', mode='random', seat=seat) }}"{% if mode == 'random' %} aria-current="true"{% endif %}>隨機測驗</a>
@@ -136,7 +137,8 @@
       <p class="muted">時間為臺灣時間。停止作答滿 3 分鐘時，結束時間會顯示為最後一次作答加 3 分鐘。{% if mode == 'sentences' %}句型題型共用當輪練習的開始與結束時間。{% endif %}</p>
       <p><a href="/admin/reset">重置所有練習</a></p>
       <nav class="seat-filter" aria-label="練習類別">
-        <a href="{{ url_for('admin', seat=seat) }}"{% if mode == 'skills' %} aria-current="true"{% endif %}>聽說讀寫</a>
+        <a href="{{ url_for('admin', seat=seat) }}"{% if mode == 'skills' %} aria-current="true"{% endif %}>L5 聽說讀寫</a>
+        <a href="{{ url_for('admin', mode='lesson6', seat=seat) }}"{% if mode == 'lesson6' %} aria-current="true"{% endif %}>L6 聽說讀寫</a>
         <a href="{{ url_for('admin', mode='sentences', seat=seat) }}"{% if mode == 'sentences' %} aria-current="true"{% endif %}>句型練習</a>
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}"{% if mode == 'mixed' %} aria-current="true"{% endif %}>綜合測驗</a>
         <a href="{{ url_for('admin', mode='random', seat=seat) }}"{% if mode == 'random' %} aria-current="true"{% endif %}>隨機測驗</a>
@@ -152,12 +154,12 @@
       </nav>
       <section class="panel">
         <h2>{{ (seat ~ ' 號') if seat else '全班' }}成績圖表</h2>
-        <p class="muted">以各座號最近一次{{ {'sentences': '各句型題型練習', 'mixed': '綜合測驗', 'random': '隨機測驗'}.get(mode, '聽說讀寫練習') }}計算。得分按總題數換算，答對率按實際有填答的題數計算。</p>
+        <p class="muted">以各座號最近一次{{ {'sentences': '各句型題型練習', 'mixed': '綜合測驗', 'random': '隨機測驗', 'lesson6': 'L6 聽說讀寫練習'}.get(mode, 'L5 聽說讀寫練習') }}計算。得分按總題數換算，答對率按實際有填答的題數計算。</p>
         {% for title, metric in chart.items() %}
           <section class="score-section"><h3>{{ title }}</h3>{{ score_bars(metric) }}</section>
         {% else %}<p class="muted">目前沒有可顯示的成績。</p>{% endfor %}
       </section>
-      {% if seat is none and mode == 'skills' %}
+      {% if seat is none and mode in ('skills', 'lesson6') %}
       <section class="panel">
         <h2>全班學習進度</h2>
         <p class="muted">顯示各座號最近一次練習，點選座號可查看完整紀錄。</p>
@@ -165,7 +167,7 @@
           {% for number in range(1, 13) %}
           {% set progress = overview.get(number) %}
           <section class="panel">
-            <h3><a href="{{ url_for('admin', seat=number) }}">{{ number }} 號</a></h3>
+            <h3><a href="{{ url_for('admin', mode=mode, seat=number) }}">{{ number }} 號</a></h3>
             <p>{{ totals.get(number, 0) }} 次練習・{{ '已完成' if progress and progress.completed else '已結束' if progress and progress.end else progress.end_status if progress else '尚未練習' }}</p>
             {% if progress %}
             <p>已作答 {{ progress.answered }}/40 題・答對 {{ progress.correct }} 題<br>
@@ -177,7 +179,7 @@
       </section>
       {% endif %}
       <section class="panel">
-        <h2>{{ {'sentences': '句型練習', 'mixed': '綜合測驗', 'random': '隨機測驗'}.get(mode, '聽說讀寫練習') }}紀錄</h2>
+        <h2>{{ {'sentences': '句型練習', 'mixed': '綜合測驗', 'random': '隨機測驗', 'lesson6': 'L6 聽說讀寫練習'}.get(mode, 'L5 聽說讀寫練習') }}紀錄</h2>
         {% for row in rows %}
         <details class="record">
           {% if mode in ('sentences', 'mixed', 'random') %}

@@ -17,6 +17,7 @@ MIXED_STAGE = 'mixed:all'
 ROUND_COUNT = (PLAY_SECONDS * 1000 + STEP_MS - 1) // STEP_MS
 STAGE_LABELS = {
     **{f'skills:{stage}': label for stage, label in SKILLS.items()},
+    **{f'skills6:{stage}': 'L6 ' + label for stage, label in SKILLS.items()},
     **{f'sentences:{index}': label for index, label in enumerate(STAGE_NAMES)},
     MIXED_STAGE: '綜合測驗',
     'random:all': '隨機測驗',
@@ -78,8 +79,9 @@ def eligible_attempt(db, data, reset_id, cutoff, test_seat, skill_size):
     key = f'{category}:{stage}'
     if key not in STAGE_LABELS:
         return None
-    if category == 'skills':
-        row = db.execute('SELECT rowid, seat, answers FROM runs WHERE id=?', (source,)).fetchone()
+    if category in ('skills', 'skills6'):
+        lesson = 6 if category == 'skills6' else 5
+        row = db.execute('SELECT rowid, seat, answers FROM runs WHERE id=? AND lesson=?', (source, lesson)).fetchone()
         if not row or (row['seat'] != test_seat and row['rowid'] <= cutoff):
             return None
         answers = [answer for name, answer in json.loads(row['answers']).items() if name.startswith(stage + '-')]

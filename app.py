@@ -9,13 +9,16 @@ import sqlite3
 import time
 import unicodedata
 from contextlib import contextmanager
+from pathlib import Path
+from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for, send_file
 
 from lesson import NOTES, WORDS
+from lesson6 import NOTES as NOTES6, WORDS as WORDS6
 from mixed_exam import (
     EXAM_SECONDS, EXAM_SIZE, RANDOM_SIZE, SKILLS as STAGES, answer_exam_question,
     exam_details, make_exam, public_question,
@@ -41,6 +44,7 @@ STUDENT_SEAT_LIMIT = 12
 TEACHER_TEST_SEAT = STUDENT_SEAT_LIMIT + 1
 STAGE_TIME_LIMITS_MS = {'listen': 8000, 'speak': 8000, 'read': 10000, 'write': 15000}
 QUESTIONS_PER_STAGE = 10
+LESSON_BANKS = {5: (WORDS, NOTES), 6: (WORDS6, NOTES6)}
 TOTAL_QUESTIONS = len(STAGES) * QUESTIONS_PER_STAGE
 PRACTICE_IDLE_SECONDS = 180
 TAIPEI = ZoneInfo('Asia/Taipei')
@@ -55,10 +59,18 @@ def database():
             CREATE TABLE IF NOT EXISTS runs (
                 id TEXT PRIMARY KEY, seat INTEGER,
                 started TEXT DEFAULT CURRENT_TIMESTAMP, questions TEXT,
-                answers TEXT DEFAULT '{}', finished TEXT
+                answers TEXT DEFAULT '{}', finished TEXT, lesson INTEGER NOT NULL DEFAULT 5
             )
         ''')
+        # Existing deployments are Lesson 5; adding a default preserves all data.
+        if 'lesson' not in {row['name'] for row in connection.execute('PRAGMA table_info(runs)')}:
+            try:
+                connection.execute('ALTER TABLE runs ADD COLUMN lesson INTEGER NOT NULL DEFAULT 5')
+            except sqlite3.OperationalError as error:
+                if 'duplicate column name' not in str(error):
+                    raise
         connection.execute('CREATE INDEX IF NOT EXISTS runs_seat ON runs (seat)')
+        connection.execute('CREATE INDEX IF NOT EXISTS runs_lesson_seat ON runs (lesson, seat)')
         connection.execute('''
             CREATE TABLE IF NOT EXISTS weekly_access_codes (
                 seat INTEGER PRIMARY KEY,
@@ -177,14 +189,30 @@ def home():
 
 @app.get('/lesson/5')
 def lesson_five():
-    return render_template('index.html', words=WORDS, notes=NOTES, stages=STAGES,
+    return render_template('index.html', lesson_number=5, words=WORDS, notes=NOTES, stages=STAGES,
                            stage_time_limits=STAGE_TIME_LIMITS_MS, questions_per_stage=QUESTIONS_PER_STAGE,
                            student_seat_limit=STUDENT_SEAT_LIMIT, teacher_test_seat=TEACHER_TEST_SEAT)
 
 
 @app.get('/lesson/6')
 def lesson_six():
-    return render_template('courses.html', lesson_six=True)
+    return render_template('index.html', lesson_number=6, words=WORDS6, notes=NOTES6, stages={**STAGES, 'write': '寫作'},
+                           stage_time_limits=STAGE_TIME_LIMITS_MS, questions_per_stage=QUESTIONS_PER_STAGE,
+                           student_seat_limit=STUDENT_SEAT_LIMIT, teacher_test_seat=TEACHER_TEST_SEAT)
+
+
+@app.get('/lesson/6/audio/<int:index>.mp3')
+def lesson_six_audio(index):
+    root = Path(__file__).with_name('static') / 'lesson6-audio'
+    clips = json.loads((root / 'index.json').read_text())
+    if not 0 <= index < len(clips):
+        abort(404)
+    pack, offset, length = clips[index]
+    with (root / pack).open('rb') as stream:
+        stream.seek(offset)
+        audio = stream.read(length)
+    return send_file(BytesIO(audio), mimetype='audio/mpeg', conditional=True,
+                     download_name=f'{index}.mp3', etag=False)
 
 
 @app.get('/robots.txt')
@@ -201,38 +229,40 @@ def vocabulary():
 def login():
     payload = request.get_json()
     seat = payload.get('seat') if isinstance(payload, dict) else None
-    if type(seat) is not int or not 1 <= seat <= TEACHER_TEST_SEAT:
+    lesson = payload.get('lesson', 5) if isinstance(payload, dict) else None
+    if type(seat) is not int or not 1 <= seat <= TEACHER_TEST_SEAT or type(lesson) is not int or lesson not in LESSON_BANKS:
         abort(400)
+    words, _ = LESSON_BANKS[lesson]
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         _, cutoff = practice_reset(connection)
         if seat == TEACHER_TEST_SEAT:
             cutoff = 0
         previous = connection.execute(
-            'SELECT questions FROM runs WHERE seat=? AND rowid>? ORDER BY rowid DESC LIMIT 1',
-            (seat, cutoff),
+            'SELECT questions FROM runs WHERE seat=? AND lesson=? AND rowid>? ORDER BY rowid DESC LIMIT 1',
+            (seat, lesson, cutoff),
         ).fetchone()
         previous_questions = json.loads(previous['questions']) if previous else {}
         questions = {}
         for stage in STAGES:
             used = {question['i'] for question in previous_questions.get(stage, [])}
-            pool = [index for index in range(len(WORDS)) if index not in used]
+            pool = [index for index in range(len(words)) if index not in used]
             questions[stage] = []
             for index in random.sample(pool, QUESTIONS_PER_STAGE):
                 question = {'i': index}
                 if stage in ('listen', 'read'):
-                    meaning = WORDS[index][1]
-                    distractors = sorted({word[1] for word in WORDS if word[1] != meaning})
+                    meaning = words[index][1]
+                    distractors = sorted({word[1] for word in words if word[1] != meaning})
                     options = random.sample(distractors, 3) + [meaning]
                     random.shuffle(options)
                     question['options'] = options
                 questions[stage].append(question)
         run_id = secrets.token_urlsafe(24)
         connection.execute(
-            'INSERT INTO runs(id,seat,questions) VALUES(?,?,?)',
-            (run_id, seat, json.dumps(questions, ensure_ascii=False)),
+            'INSERT INTO runs(id,seat,questions,lesson) VALUES(?,?,?,?)',
+            (run_id, seat, json.dumps(questions, ensure_ascii=False), lesson),
         )
-    return jsonify(seat=seat, run_id=run_id, questions=questions)
+    return jsonify(seat=seat, run_id=run_id, questions=questions, lesson=lesson)
 
 
 @app.post('/resume')
@@ -249,7 +279,9 @@ def resume_practice():
         _, cutoff = practice_reset(connection)
         if run['seat'] != TEACHER_TEST_SEAT and run['rowid'] <= cutoff:
             abort(410)
-        return jsonify(seat=run['seat'], run_id=run_id, questions=json.loads(run['questions']),
+        if run['lesson'] != payload.get('lesson', 5):
+            abort(404)
+        return jsonify(seat=run['seat'], run_id=run_id, lesson=run['lesson'], questions=json.loads(run['questions']),
                        answers=json.loads(run['answers']))
 
 
@@ -289,7 +321,7 @@ def answer():
             return jsonify(answers[key])
 
         index = json.loads(run['questions'])[stage][number]['i']
-        word, meaning, _, _ = WORDS[index]
+        word, meaning, _, _ = LESSON_BANKS[run['lesson']][0][index]
         expected = meaning if stage in ('listen', 'read') else word
         timeout = elapsed >= STAGE_TIME_LIMITS_MS[stage] or payload.get('timeout') is True
         unavailable = not timeout and stage == 'speak' and payload.get('unavailable') is True
@@ -297,6 +329,10 @@ def answer():
         accepted = {normalize(expected)}
         if expected == 'everyone':
             accepted.add('everybody')
+        if run['lesson'] == 6 and expected == 'show ... around':
+            accepted.update(normalize(v) for v in ('show someone around', 'show me around', 'show you around'))
+        if run['lesson'] == 6 and expected == 'a lot of':
+            accepted.add('lots of')
         if stage == 'speak':
             accepted |= {' '.join(spelling) for spelling in accepted if spelling in ('am', 'pm')}
         answered_at = int(time.time())
@@ -681,26 +717,27 @@ def teacher_records():
         return teacher_sentence_records(seat, page)
     if mode in ('mixed', 'random'):
         return teacher_mixed_records(seat, page, mode)
+    lesson = 6 if mode == 'lesson6' else 5
     clause, parameters = ('AND seat=?', (seat,)) if seat is not None else ('', ())
     with database() as connection:
         connection.execute('BEGIN')
         _, cutoff = practice_reset(connection)
         totals = {row['seat']: row['count'] for row in connection.execute(
-            'SELECT seat, count(*) AS count FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? GROUP BY seat',
-            (cutoff, STUDENT_SEAT_LIMIT),
+            'SELECT seat, count(*) AS count FROM runs WHERE lesson=? AND rowid>? AND seat BETWEEN 1 AND ? GROUP BY seat',
+            (lesson, cutoff, STUDENT_SEAT_LIMIT),
         )}
         records = connection.execute(
             'SELECT runs.*, a.last_answer FROM runs LEFT JOIN practice_activity a '
             "ON a.kind='skills' AND a.attempt_id=runs.id "
-            f'WHERE runs.rowid>? AND seat BETWEEN 1 AND ? {clause} ORDER BY runs.rowid DESC LIMIT 26 OFFSET ?',
-            (cutoff, STUDENT_SEAT_LIMIT, *parameters, (page - 1) * 25),
+            f'WHERE runs.lesson=? AND runs.rowid>? AND seat BETWEEN 1 AND ? {clause} ORDER BY runs.rowid DESC LIMIT 26 OFFSET ?',
+            (lesson, cutoff, STUDENT_SEAT_LIMIT, *parameters, (page - 1) * 25),
         ).fetchall()
         latest = connection.execute(
             'SELECT seat, started, finished, answers, a.last_answer FROM runs '
             "LEFT JOIN practice_activity a ON a.kind='skills' AND a.attempt_id=runs.id "
             'WHERE runs.rowid IN ('
-            f'SELECT MAX(rowid) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? {clause} GROUP BY seat)',
-            (cutoff, STUDENT_SEAT_LIMIT, *parameters),
+            f'SELECT MAX(rowid) FROM runs WHERE lesson=? AND rowid>? AND seat BETWEEN 1 AND ? {clause} GROUP BY seat)',
+            (lesson, cutoff, STUDENT_SEAT_LIMIT, *parameters),
         ).fetchall()
     now = time.time()
     overview = {}
@@ -733,7 +770,7 @@ def teacher_records():
         for stage, title in STAGES.items()
     } if latest_answers else {}
     return render_template('admin.html', rows=rows, stages=STAGES, totals=totals,
-                           seat=seat, page=page, has_next=len(records) > 25, mode='skills',
+                           seat=seat, page=page, has_next=len(records) > 25, mode='lesson6' if lesson == 6 else 'skills',
                            overview=overview, class_summary=class_overview() if seat is None else None,
                            chart=chart, student_url=STUDENT_SITE_URL,
                            csrf_token=session['teacher_csrf'])
@@ -857,7 +894,7 @@ def class_overview():
         rewards.recover_unissued_tickets(connection, now)
         reset_id, cutoff = practice_reset(connection)
         records = connection.execute('''
-            SELECT 'skills' AS mode, s.seat, s.started, s.finished, s.answers,
+            SELECT CASE WHEN s.lesson=6 THEN 'lesson6' ELSE 'skills' END AS mode, s.seat, s.started, s.finished, s.answers,
                    a.last_answer, NULL AS legacy_last, CAST(strftime('%s', s.started) AS INTEGER) AS start_order
             FROM runs s LEFT JOIN practice_activity a ON a.kind='skills' AND a.attempt_id=s.id
             WHERE s.rowid IN (SELECT MAX(rowid) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? GROUP BY seat)
@@ -882,7 +919,7 @@ def class_overview():
         mode, seat = record['mode'], record['seat']
         if seat in latest:
             continue
-        if mode == 'skills':
+        if mode in ('skills', 'lesson6'):
             timing = skill_practice_times(record, json.loads(record['answers']), now)
         else:
             last_answer = record['last_answer'] or record['legacy_last']
