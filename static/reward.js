@@ -176,7 +176,6 @@ startButton.addEventListener('click', async () => {
   try {
     const {data, midpoint} = await play('start', attempt);
     startButton.hidden = true;
-    byId('mole-close').hidden = false;
     if (data.done) {
       renderResult(data);
       return;
@@ -199,10 +198,21 @@ holes.forEach((hole, index) => hole.addEventListener('click', event => hit(index
 document.addEventListener('keydown', event => {
   if (!event.repeat && /^[1-9]$/.test(event.key)) hit(Number(event.key) - 1);
 });
-byId('mole-close').addEventListener('click', () => {
-  window.close();
-  status.textContent = '請切回原本的闖關分頁。';
-});
+// Use an ordinary same-tab link: mobile browsers may refuse window.close().
+const returnPaths = {skills: '/lesson/5', sentences: '/static/sentences.html', mixed: '/mixed'};
+const returnPath = Object.prototype.hasOwnProperty.call(returnPaths, attempt.kind) ? returnPaths[attempt.kind] : '/lesson/5';
+const returnParams = new URLSearchParams();
+if (/^[A-Za-z0-9_-]{32}$/.test(attempt.id || '') && Object.prototype.hasOwnProperty.call(returnPaths, attempt.kind)) {
+  returnParams.set('resume', attempt.id);
+  if (attempt.kind === 'skills' && ['listen', 'speak', 'read', 'write'].includes(attempt.stage)) {
+    returnParams.set('stage', attempt.stage);
+  } else if (attempt.kind === 'sentences' && /^[0-4]$/.test(attempt.stage || '')) {
+    returnParams.set('stage', attempt.stage);
+  }
+}
+const seatQuery = /^(?:[1-9]|1[0-3])$/.test(attempt.seat || '') && attempt.kind === 'sentences'
+  ? '?seat=' + attempt.seat : '';
+byId('mole-close').href = returnPath + seatQuery + (returnParams.toString() ? '#' + returnParams.toString() : '');
 if (!attempt.id) {
   startButton.disabled = true;
   status.textContent = '請從達到 80 分的關卡結果開啟打地鼠。';

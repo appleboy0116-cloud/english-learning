@@ -105,6 +105,7 @@ function render(data) {
     panel.append(title, score);
     if (metrics.score >= 80 && examId) panel.append(makeRewardLink({kind: 'mixed', id: examId, stage: 'all'}));
     panel.append(review, button('再測一次', () => {
+      history.replaceState(null, '', location.pathname + location.search);
       render(null);
       seatPicker.focus();
     }, 'primary'));
@@ -253,6 +254,7 @@ async function update(payload, retry) {
   try {
     const data = await request(payload.seat ? '/mixed/start' : '/mixed/state', payload);
     if (data?.id) {
+      history.replaceState(null, '', location.pathname + location.search);
       examId = data.id;
       storeExam(data);
     }
@@ -298,5 +300,7 @@ try {
   const saved = JSON.parse(sessionStorage.getItem(storageKey));
   if (saved && (!seatPicker.value || Number(seatPicker.value) === saved.seat)) examId = saved.id;
 } catch {}
+const rewardResume = new URLSearchParams(location.hash.slice(1)).get('resume');
+if (rewardResume && /^[A-Za-z0-9_-]{32}$/.test(rewardResume)) examId = rewardResume;
 if (examId) update({ id: examId }, true);
 setInterval(tick, 150);

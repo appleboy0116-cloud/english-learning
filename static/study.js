@@ -134,7 +134,7 @@ function showStage() {
       results.append(line);
     }
     quiz.append(results);
-    quiz.append(button('回座號頁', 'primary', () => location.reload()));
+    quiz.append(button('回座號頁', 'primary', exitPractice));
     return;
   }
   const description = {
@@ -214,7 +214,7 @@ function showQuestion(stage, number) {
     } catch (error) {
       status.textContent = error.message;
       if (error.practiceReset) {
-        const restart = button('重新選座號', 'primary', () => window.location.reload());
+        const restart = button('重新選座號', 'primary', exitPractice);
         quiz.append(restart);
         restart.focus();
         return;
@@ -415,6 +415,27 @@ homePractice.addEventListener('click', event => {
   byId('seats').querySelector('button').focus();
 });
 
+function exitPractice() {
+  history.replaceState(null, '', '/lesson/5');
+  location.reload();
+}
+
+function showRun(run, stage) {
+  runId = run.run_id;
+  questions = run.questions;
+  answers.clear();
+  Object.entries(run.answers || {}).forEach(([key, answer]) => answers.set(key, answer));
+  const seatButton = byId('seats').querySelector(`button[value="${run.seat}"]`);
+  byId('seat-label').textContent = seatButton?.dataset.studyLabel || `${run.seat} 號同學`;
+  byId('study-sentence-link').href = `/static/sentences.html?seat=${run.seat}`;
+  byId('study-mixed-link').href = `/mixed?seat=${run.seat}`;
+  byId('study-weekly-link').href = `/weekly/${run.seat}`;
+  byId('sign-in').hidden = true;
+  byId('study').hidden = false;
+  updateProgress();
+  openStage(stage);
+}
+
 byId('seats').addEventListener('click', async event => {
   const seatButton = event.target.closest('button');
   if (!seatButton) return;
@@ -426,16 +447,8 @@ byId('seats').addEventListener('click', async event => {
   status.textContent = '正在準備本次練習…';
   try {
     const run = await post('/login', { seat: Number(seatButton.value) });
-    runId = run.run_id;
-    questions = run.questions;
-    byId('seat-label').textContent = seatButton.dataset.studyLabel || `${run.seat} 號同學`;
-    byId('study-sentence-link').href = `/static/sentences.html?seat=${run.seat}`;
-    byId('study-mixed-link').href = `/mixed?seat=${run.seat}`;
-    byId('study-weekly-link').href = `/weekly/${run.seat}`;
-    byId('sign-in').hidden = true;
-    byId('study').hidden = false;
-    updateProgress();
-    openStage(startingStage);
+    history.replaceState(null, '', '/lesson/5');
+    showRun(run, startingStage);
   } catch (error) {
     status.textContent = error.message;
     buttons.forEach(item => { item.disabled = false; });
@@ -459,4 +472,28 @@ nav.addEventListener('click', event => {
 });
 
 byId('go-listen').addEventListener('click', () => openStage('listen'));
-byId('exit-study').addEventListener('click', () => location.reload());
+byId('exit-study').addEventListener('click', exitPractice);
+
+
+// Restore the exact saved attempt when returning from the reward game.
+// This works even if the phone discarded the original practice page.
+(async function restoreRewardPractice() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const resume = params.get('resume');
+  if (!resume || !/^[A-Za-z0-9_-]{32}$/.test(resume)) return;
+  const controls = [...byId('seats').querySelectorAll('button'), ...homePractice.querySelectorAll('button')];
+  const status = byId('sign-in-status');
+  controls.forEach(control => { control.disabled = true; });
+  status.textContent = '正在恢復原本的練習…';
+  try {
+    const run = await post('/resume', {run_id: resume});
+    const stage = stageKeys.includes(params.get('stage')) ? params.get('stage') : 'vocab';
+    showRun(run, stage);
+    status.textContent = '';
+  } catch (error) {
+    status.textContent = error.practiceReset ? error.message : '無法恢復練習。請檢查連線後重試，或重新選座號。';
+    if (!error.practiceReset) status.append(' ', button('重試', 'secondary', restoreRewardPractice));
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
+  }
+})();

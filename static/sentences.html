@@ -139,6 +139,13 @@ for (let seat=1;seat<=13;seat++){
  option.value=String(seat);seatPicker.append(option);
 }
 seatPicker.value=String(state.seat || new URLSearchParams(location.search).get('seat') || '');
+const rewardReturn = new URLSearchParams(location.hash.slice(1));
+const rewardStage = rewardReturn.get('stage');
+if (state.sessionId && rewardReturn.get('resume') === state.sessionId &&
+    /^[0-4]$/.test(rewardStage || '') && state.current[rewardStage]) {
+ state.stage=Number(rewardStage);save();
+}
+if (rewardReturn.has('resume')) history.replaceState(null,'',location.pathname+location.search);
 function saveOutbox(){try{localStorage.setItem(outboxKey,JSON.stringify(outbox))}catch{}}
 async function post(url,body){
  return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
@@ -220,7 +227,7 @@ function scoreText(round){
 }
 function appendSentenceReward(parent,index,round){
  if(state.sessionId&&round.id&&round.answers.length===size&&round.answers.filter(a=>a.correct).length*100>=80*size){
-   parent.append(makeRewardLink({kind:'sentences',id:state.sessionId,stage:String(index),round:round.id}));
+   parent.append(makeRewardLink({kind:'sentences',id:state.sessionId,stage:String(index),round:round.id,seat:String(state.seat)}));
  }
 }
 function select(index){

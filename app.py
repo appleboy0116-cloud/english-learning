@@ -235,6 +235,24 @@ def login():
     return jsonify(seat=seat, run_id=run_id, questions=questions)
 
 
+@app.post('/resume')
+def resume_practice():
+    payload = request.get_json()
+    run_id = payload.get('run_id') if isinstance(payload, dict) else None
+    if not rewards.token(run_id):
+        abort(400)
+    with database() as connection:
+        connection.execute('BEGIN')
+        run = connection.execute('SELECT rowid, * FROM runs WHERE id=?', (run_id,)).fetchone()
+        if not run:
+            abort(404)
+        _, cutoff = practice_reset(connection)
+        if run['seat'] != TEACHER_TEST_SEAT and run['rowid'] <= cutoff:
+            abort(410)
+        return jsonify(seat=run['seat'], run_id=run_id, questions=json.loads(run['questions']),
+                       answers=json.loads(run['answers']))
+
+
 def normalize(value):
     return ' '.join(''.join(
         char for char in unicodedata.normalize('NFKC', value).casefold()
