@@ -154,67 +154,83 @@ LEADERBOARD_RATE = 75
 
 
 def weekly_leaderboard(db, friday, zone, now, seat_limit, questions_per_stage):
-    """Rank completed assessments by total correct questions, not mean attempt scores."""
+    """Equal weighting by lesson; each required item uses the latest completed result."""
     start = datetime.combine(friday, time.min, zone).timestamp()
     stop = datetime.combine(friday + timedelta(days=7), time.min, zone).timestamp()
-    totals = {}
+    latest = {}
+    l5_skills = [(5, skill) for skill in SKILLS]
+    l6_skills = [(6, skill) for skill in SKILLS]
+    sentence_keys = [(5, 'sentence', stage) for stage in range(len(STAGE_NAMES))]
+    exam_keys = [(5, 'mixed'), (5, 'random')]
+    required = set(l5_skills + l6_skills + sentence_keys + exam_keys)
 
     def completed_at(answers, fallback):
         return max((a['answered_at'] for a in answers if a.get('answered_at') is not None),
                    default=fallback)
 
-    def record(seat, answers, size, at):
-        if not start <= at < stop or at > now:
+    def record(seat, key, answers, size, at, order):
+        if key not in required or not start <= at < stop or at > now:
             return
-        row = totals.setdefault(seat, dict(seat=seat, correct=0, total=0, tests=0))
-        row['correct'] += sum(bool(a.get('correct')) for a in answers)
-        row['total'] += size
-        row['tests'] += 1
+        items = latest.setdefault(seat, {})
+        stamp = (at, order)
+        if key not in items or stamp > items[key][0]:
+            items[key] = (stamp, Fraction(100 * sum(bool(a.get('correct')) for a in answers), size))
 
     for run in db.execute(
-        "SELECT seat, started, answers FROM runs WHERE seat BETWEEN 1 AND ? "
+        "SELECT rowid, seat, lesson, started, answers FROM runs WHERE seat BETWEEN 1 AND ? "
         "AND started < datetime(?, 'unixepoch')", (seat_limit, stop),
     ):
         answers = json.loads(run['answers'])
         for skill in SKILLS:
             items = [answers.get(f'{skill}-{i}') for i in range(questions_per_stage)]
             if all(a is not None for a in items):
-                record(run['seat'], items, questions_per_stage,
-                       completed_at(items, utc_timestamp(run['started'])))
+                record(run['seat'], (run['lesson'], skill), items, questions_per_stage,
+                       completed_at(items, utc_timestamp(run['started'])), run['rowid'])
 
     for row in db.execute(
-        'SELECT s.seat, s.started, r.answers, r.updated FROM sentence_sessions s '
+        'SELECT r.rowid, s.seat, r.stage, r.answers, r.updated FROM sentence_sessions s '
         'JOIN sentence_results r ON r.session_id=s.id '
         'WHERE s.seat BETWEEN 1 AND ? AND s.started<?', (seat_limit, stop),
     ):
         items = json.loads(row['answers'])
-        if len(items) == QUESTION_COUNT and all(a.get('value') or a.get('correct') for a in items):
-            record(row['seat'], items, QUESTION_COUNT, completed_at(items, utc_timestamp(row['updated'])))
+        if (len(items) == QUESTION_COUNT and all(a.get('value') or a.get('correct') for a in items)):
+            record(row['seat'], (5, 'sentence', row['stage']), items, QUESTION_COUNT,
+                   completed_at(items, utc_timestamp(row['updated'])), row['rowid'])
 
     for exam in db.execute(
-        "SELECT seat, started, deadline, questions, answers FROM mixed_exams "
+        "SELECT rowid, seat, started, deadline, questions, answers FROM mixed_exams "
         "WHERE seat BETWEEN 1 AND ? AND started < datetime(?, 'unixepoch')", (seat_limit, stop),
     ):
         items = json.loads(exam['answers'])
         size = len(json.loads(exam['questions']))
+        if size not in (EXAM_SIZE, RANDOM_SIZE):
+            continue
         if len(items) == size:
             at = completed_at(items, utc_timestamp(exam['started']))
         elif items and exam['deadline'] and exam['deadline'] <= now:
             at = exam['deadline']
         else:
             continue
-        record(exam['seat'], items, size, at)
+        key = (5, 'random' if size == RANDOM_SIZE else 'mixed')
+        record(exam['seat'], key, items, size, at, exam['rowid'])
 
-    rows = [r for r in totals.values() if r['correct'] * 100 >= LEADERBOARD_RATE * r['total']]
-    def priority(row):
-        return (Fraction(row['correct'], row['total']), row['tests'])
-    rows.sort(key=lambda r: (-priority(r)[0], -r['tests'], r['seat']))
+    rows = []
+    for seat, items in latest.items():
+        if not required.issubset(items):
+            continue
+        def average(keys):
+            return sum((items[key][1] for key in keys), Fraction(0)) / len(keys)
+        sentence = average(sentence_keys)
+        l5 = (sum(items[key][1] for key in l5_skills + exam_keys) + sentence) / 7
+        l6 = average(l6_skills)
+        score = (l5 + l6) / 2
+        if score >= LEADERBOARD_RATE:
+            rows.append(dict(seat=seat, l5=float(l5), l6=float(l6), score=float(score), exact=score))
+    rows.sort(key=lambda row: (-row['exact'], row['seat']))
     previous = None
     for index, row in enumerate(rows, 1):
-        key = priority(row)
-        if key != previous:
+        if row['exact'] != previous:
             rank = index
-        previous = key
+        previous = row.pop('exact')
         row['rank'] = rank
-        row['rate'] = float(key[0] * 100)
     return rows
