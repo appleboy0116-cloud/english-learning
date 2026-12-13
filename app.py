@@ -175,16 +175,30 @@ def response_headers(response):
     return response
 
 
-@app.get('/')
-def home():
+def current_leaderboard():
     now = time.time()
     friday = friday_of(datetime.fromtimestamp(now, TAIPEI).date())
     with database() as connection:
         connection.execute('BEGIN')
         rankings = weekly_leaderboard(connection, friday, TAIPEI, now,
                                       STUDENT_SEAT_LIMIT, QUESTIONS_PER_STAGE)
+    return rankings, friday, friday + timedelta(days=6)
+
+
+@app.get('/')
+def home():
+    rankings, friday, thursday = current_leaderboard()
     return render_template('courses.html', rankings=rankings, week_start=friday,
-                           week_end=friday + timedelta(days=6), leaderboard_rate=LEADERBOARD_RATE)
+                           week_end=thursday, leaderboard_rate=LEADERBOARD_RATE)
+
+
+@app.get('/leaderboard/live')
+def live_leaderboard():
+    rankings, friday, thursday = current_leaderboard()
+    return jsonify(
+        html=render_template('leaderboard_results.html', rankings=rankings),
+        period=friday.strftime('%Y/%m/%d') + ' ～ ' + thursday.strftime('%m/%d'),
+    )
 
 
 @app.get('/lesson/5')
@@ -394,6 +408,7 @@ def reward_play():
                 start_in_ms=round((game['starts'] - time.time()) * 1000),
                 step_ms=rewards.STEP_MS, positions=json.loads(game['positions']),
                 hit_turns=[i for i in range(rewards.ROUND_COUNT) if game['hits'] & (1 << i)],
+                ticket_status=rewards.ticket_status(connection, game),
             )
         game_id = data.get('game_id')
         if not rewards.token(game_id):
@@ -405,7 +420,11 @@ def reward_play():
             turn, hole = data.get('turn'), data.get('hole')
             if type(turn) is not int or type(hole) is not int:
                 abort(400)
-            return jsonify(accepted=rewards.record_hit(connection, game, turn, hole, now))
+            accepted = rewards.record_hit(connection, game, turn, hole, now)
+            current = connection.execute('SELECT * FROM reward_games WHERE id=?', (game_id,)).fetchone()
+            score = current['hits'].bit_count()
+            return jsonify(accepted=accepted, score=score,
+                           ticket_status=rewards.ticket_status(connection, current) if score >= rewards.HIT_GOAL else 'below_goal')
         if not game['finished']:
             remaining = game['starts'] + rewards.PLAY_SECONDS - now
             if remaining > 0:

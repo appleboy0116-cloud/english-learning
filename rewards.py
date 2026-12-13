@@ -192,7 +192,7 @@ def record_hit(db, game, turn, hole, arrival):
         return False
     hits = game['hits'] | (1 << turn)
     db.execute('UPDATE reward_games SET hits=? WHERE id=?', (hits, game['id']))
-    if not game['earned'] and hits.bit_count() >= HIT_GOAL:
+    if hits.bit_count() >= HIT_GOAL:
         award_ticket(db, game)
     return True
 

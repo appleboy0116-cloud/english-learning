@@ -52,32 +52,17 @@
         <div>
           <p class="eyebrow" lang="en">WEEKLY LEADERBOARD</p>
           <h2 id="leaderboard-title">🏆 每週均衡學習排行榜</h2>
-          <p class="leaderboard-date">{{ week_start.strftime('%Y/%m/%d') }} ～ {{ week_end.strftime('%m/%d') }}</p>
+          <p class="leaderboard-date" id="leaderboard-period">{{ week_start.strftime('%Y/%m/%d') }} ～ {{ week_end.strftime('%m/%d') }}</p>
         </div>
         <span class="leaderboard-badge">入榜門檻 {{ leaderboard_rate }} 分</span>
       </div>
-      {% if rankings %}
-      <table class="leaderboard-table">
-        <thead><tr><th scope="col">名次</th><th scope="col">座號</th><th scope="col">L5 平均</th><th scope="col">L6 平均</th><th scope="col">均衡總分</th></tr></thead>
-        <tbody>
-          {% for row in rankings %}
-          <tr class="rank-{{ row.rank }}">
-            <td>{% if row.rank == 1 %}🥇{% elif row.rank == 2 %}🥈{% elif row.rank == 3 %}🥉{% endif %} {{ row.rank }}</td>
-            <th scope="row">{{ row.seat }} 號</th>
-            <td>{{ '%.2f'|format(row.l5) }}</td>
-            <td>{{ '%.2f'|format(row.l6) }}</td>
-            <td><strong>{{ '%.2f'|format(row.score) }}</strong></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}
-      <p class="leaderboard-empty">本週尚無達到入榜標準的紀錄。完成 L5、L6 全部指定練習，再挑戰進榜吧！</p>
-      {% endif %}
+      <p id="leaderboard-live-status" class="muted" role="status">自動更新 · 學生達標後，首頁約 3 秒內刷新排名。</p>
+      <div id="leaderboard-results">{% include 'leaderboard_results.html' %}</div>
+      <script src="/static/leaderboard-live.js" defer></script>
       <div class="leaderboard-rules">
         <h3>📋 排行榜公開標準</h3>
         <ul>
-          <li>每週五 00:00 至隔週四 23:59（台灣時間），依測驗完成時間統計，每週五重新計算排名。</li>
+          <li>每週五 00:00 至隔週四 23:59（台灣時間），依測驗完成時間統計，每週五重新計算排名；學生完成達標後自動更新。</li>
           <li>必須完成兩課所有指定評分項目：L5 聽力、口說、閱讀、書寫、句型練習（五大題型）、綜合測驗與隨機測驗；L6 聽力、口說、閱讀、寫作。</li>
           <li>L5 七項等權平均，其中句型練習取五大題型平均；L6 四項等權平均。每一題型只採計本週最後一次完成的成績，練習次數不額外加分。</li>
           <li><strong>均衡學習總分＝L5 平均 × 50% ＋ L6 平均 × 50%；達 {{ leaderboard_rate }} 分以上（含）即可入榜。</strong> 逾時、跳過與未作答均為零分；未完成的個別練習不計，已作答且到時結算的綜合與隨機測驗仍計。</li>

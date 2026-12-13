@@ -21,6 +21,7 @@ let ending = false;
 let swing;
 const hitTurns = new Set();
 const usedTurns = new Set();
+let confirmedScore = 0;
 
 async function play(action, details) {
   const before = performance.now();
@@ -47,7 +48,22 @@ function showTurn(turn) {
 }
 
 function drawScore() {
-  byId('mole-score').textContent = hitTurns.size;
+  byId('mole-score').textContent = Math.max(confirmedScore, hitTurns.size);
+}
+
+function showAward(ticketStatus) {
+  const notice = byId('mole-award');
+  if (!notice) return;
+  const labels = {
+    issued: '🎉 已達 ' + goal + ' 分！兌獎券已發放並存入紀錄。',
+    already_issued: '已達標！本區塊已有兌獎券，不重複發放。',
+    redeemed: '已達標！本區塊的兌獎券已核銷。',
+    pending: '已達標！正在確認兌獎券，結算時將再次檢查。',
+  };
+  if (labels[ticketStatus]) {
+    notice.textContent = labels[ticketStatus];
+    notice.hidden = false;
+  }
 }
 
 function swingHammer(hole, event) {
@@ -92,10 +108,10 @@ function hit(hole, event) {
   }, 420);
   const request = play('hit', {game_id: state.game_id, turn, hole})
     .then(({data}) => {
-      if (data.accepted) {
-        hitTurns.add(turn);
-        drawScore();
-      }
+      if (data.accepted) hitTurns.add(turn);
+      if (Number.isInteger(data.score)) confirmedScore = Math.max(confirmedScore, data.score);
+      drawScore();
+      if (data.score >= goal) showAward(data.ticket_status);
     })
     .catch(() => { if (!ending) status.textContent = '連線不穩，請繼續挑戰。'; })
     .finally(() => pending.delete(request));
@@ -108,6 +124,7 @@ function renderResult(data) {
   byId('mole-stage').textContent = data.stage;
   byId('mole-clock').textContent = '0 秒';
   byId('mole-score').textContent = data.score;
+  byId('mole-award').hidden = true;
   const result = byId('mole-result');
   const title = byId('mole-result-title');
   const messages = {
@@ -191,6 +208,8 @@ startButton.addEventListener('click', async () => {
     }
     state = data;
     data.hit_turns.forEach(turn => {hitTurns.add(turn);usedTurns.add(turn)});
+    confirmedScore = hitTurns.size;
+    if (confirmedScore >= goal) showAward(data.ticket_status);
     startAt = midpoint + data.start_in_ms;
     byId('mole-stage').textContent = data.stage + '・擊中 ' + goal + ' 次可獲得一張兌獎券';
     status.textContent = '準備開始…';
