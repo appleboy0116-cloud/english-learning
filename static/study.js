@@ -46,33 +46,89 @@ async function post(path, body) {
   return response.json();
 }
 
-// Only Lesson 6 changes: prefer a natural English voice supplied by the
-// browser/operating system, and retain the original MP3 as a compatible fallback.
-const speechEngine = lesson === 6 && 'speechSynthesis' in window ? window.speechSynthesis : null;
-if (speechEngine) {
-  // Prime asynchronously populated voice lists (especially mobile Chromium).
-  try { speechEngine.getVoices(); } catch {}
-}
+// Shared English voice preference for Lesson 5 and Lesson 6.
+const speechEngine = 'speechSynthesis' in window ? window.speechSynthesis : null;
+const voiceKey = 'english-learning-voice-v2';
+let voicePreference = 'auto';
+try { voicePreference = localStorage.getItem(voiceKey) || 'auto'; } catch {}
+let voiceSelect = null;
 
-function naturalEnglishVoice() {
-  if (!speechEngine) return null;
+function englishVoices() {
+  if (!speechEngine) return {all: [], candidates: []};
   try {
-    const english = speechEngine.getVoices().filter(v => /^en(?:[-_]|$)/i.test(v.lang || ''));
-    const american = english.filter(v => /^en[-_]US$/i.test(v.lang));
-    const candidates = american.length ? american : english;
+    const all = Array.from(speechEngine.getVoices());
+    const candidates = all.filter(v => /^en(?:[-_]|$)/i.test(v.lang || ''));
     const quality = voice => {
       const name = (voice.name || '') + ' ' + (voice.voiceURI || '');
-      let rank = 0;
-      // Prefer neural, enhanced, premium or Google speech over old compact voices.
-      if (/neural|natural|premium|enhanced|online/i.test(name)) rank += 100;
+      let rank = /^en[-_]US$/i.test(voice.lang) ? 40 : 0;
+      // Prefer a high-quality voice and favor male voices of similar quality.
+      if (/neural|natural|premium|enhanced|online/i.test(name)) rank += 120;
       if (/google|network/i.test(name)) rank += 60;
-      if (/(guy|davis|jason|tony|eric|christopher|alex|tom|daniel|aaron|evan|oliver|arthur|matthew)/i.test(name)) rank += 25;
+      if (/\b(guy|davis|jason|tony|eric|christopher|alex|tom|daniel|aaron|evan|oliver|arthur|matthew|reed|james|ryan)\b/i.test(name)) rank += 35;
       if (/compact|espeak|festival|flite|novelty|whisper/i.test(name)) rank -= 100;
       if (voice.default) rank += 3;
       return rank;
     };
-    return candidates.sort((a, b) => quality(b) - quality(a))[0] || null;
-  } catch { return null; }
+    return {all, candidates: candidates.sort((a, b) => quality(b) - quality(a))};
+  } catch { return {all: [], candidates: []}; }
+}
+
+function voiceId(voice) {
+  return 'voice:' + (voice.voiceURI || voice.name) + '|' + voice.lang;
+}
+
+function naturalEnglishVoice() {
+  if (!speechEngine || voicePreference === 'recorded') return {enabled:false, voice:null};
+  const {all, candidates} = englishVoices();
+  const selected = candidates.find(v => voiceId(v) === voicePreference);
+  // Some Android engines return an empty list but still support en-US
+  // utterances. Try the system's English voice if the list is not loaded.
+  return {enabled: candidates.length > 0 || all.length === 0, voice:selected || candidates[0] || null};
+}
+
+function refreshVoiceOptions() {
+  if (!voiceSelect) return;
+  const {candidates} = englishVoices();
+  const options = [
+    ['auto', '自動（自然英語優先）'],
+    ...candidates.map(v => [voiceId(v), (v.lang || 'en') + '｜' + (v.name || '英文語音')]),
+    ['recorded', '內建音檔（備用）'],
+  ];
+  voiceSelect.replaceChildren(...options.map(([value, title]) => {
+    const option = element('option', title);
+    option.value = value;
+    return option;
+  }));
+  voiceSelect.value = options.some(([id]) => id === voicePreference) ? voicePreference : 'auto';
+}
+
+function setupVoiceChoice() {
+  const header = byId('vocab')?.querySelector('.section-heading');
+  if (!header || !speechEngine || typeof window.SpeechSynthesisUtterance !== 'function') return;
+  const label = element('label', '發音聲音 ', 'speed');
+  voiceSelect = element('select');
+  voiceSelect.id = 'english-voice';
+  voiceSelect.setAttribute('aria-label', '英文發音聲音');
+  voiceSelect.style.maxWidth = 'min(100%, 15rem)';
+  voiceSelect.addEventListener('change', () => {
+    voicePreference = voiceSelect.value;
+    try { localStorage.setItem(voiceKey, voicePreference); } catch {}
+    stopAudio();
+  });
+  label.append(voiceSelect);
+  header.append(label);
+  refreshVoiceOptions();
+  // Engines may populate their voice list only after loading.
+  if (typeof speechEngine.addEventListener === 'function') {
+    speechEngine.addEventListener('voiceschanged', refreshVoiceOptions);
+  }
+}
+
+function spokenEnglish(word) {
+  return word.replace(/\s*(?:\.{3}|…+)\s*/g, ' ')
+    .replace(/\ba\.m\.?/gi, 'A M')
+    .replace(/\bp\.m\.?/gi, 'P M')
+    .replace(/’/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 function clearSpeech(session, cancel = true) {
@@ -126,8 +182,8 @@ function playAudio(index, done) {
   const word = Number.isInteger(i) && i >= 0
     ? (words[i]?.[0] || byId('vocab').querySelector(`[data-audio="${i}"] strong`)?.textContent)
     : '';
-  const voice = naturalEnglishVoice();
-  if (!speechEngine || !voice || !word || typeof window.SpeechSynthesisUtterance !== 'function') {
+  const {enabled, voice} = naturalEnglishVoice();
+  if (!enabled || !word || typeof window.SpeechSynthesisUtterance !== 'function') {
     recordedFallback();
     return;
   }
@@ -140,10 +196,9 @@ function playAudio(index, done) {
   try {
     // Replace typography-only ellipsis with a natural spoken phrase; use
     // the original textbook words rather than the Chinese definition.
-    const spoken = word.replace(/\s*(?:\.{3}|…+)\s*/g, ' ').replace(/\s+/g, ' ').trim();
-    const utterance = new window.SpeechSynthesisUtterance(spoken);
-    utterance.voice = voice;
-    utterance.lang = voice.lang || 'en-US';
+    const utterance = new window.SpeechSynthesisUtterance(spokenEnglish(word));
+    if (voice) utterance.voice = voice;
+    utterance.lang = voice?.lang || 'en-US';
     utterance.rate = rate;
     utterance.pitch = 1;
     utterance.volume = 1;
@@ -560,6 +615,8 @@ byId('seats').addEventListener('click', async event => {
     entries.forEach(item => { item.disabled = false; });
   }
 });
+
+setupVoiceChoice();
 
 byId('vocab').addEventListener('click', event => {
   const word = event.target.closest('[data-audio]');
