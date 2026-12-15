@@ -14,6 +14,8 @@ let runId;
 let activeStage;
 let questionOpen = false;
 let currentAudio;
+let currentSpeech;
+let audioRevision = 0;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -44,7 +46,48 @@ async function post(path, body) {
   return response.json();
 }
 
+// Only Lesson 6 changes: prefer a natural English voice supplied by the
+// browser/operating system, and retain the original MP3 as a compatible fallback.
+const speechEngine = lesson === 6 && 'speechSynthesis' in window ? window.speechSynthesis : null;
+if (speechEngine) {
+  // Prime asynchronously populated voice lists (especially mobile Chromium).
+  try { speechEngine.getVoices(); } catch {}
+}
+
+function naturalEnglishVoice() {
+  if (!speechEngine) return null;
+  try {
+    const english = speechEngine.getVoices().filter(v => /^en(?:[-_]|$)/i.test(v.lang || ''));
+    const american = english.filter(v => /^en[-_]US$/i.test(v.lang));
+    const candidates = american.length ? american : english;
+    const quality = voice => {
+      const name = (voice.name || '') + ' ' + (voice.voiceURI || '');
+      let rank = 0;
+      // Prefer neural, enhanced, premium or Google speech over old compact voices.
+      if (/neural|natural|premium|enhanced|online/i.test(name)) rank += 100;
+      if (/google|network/i.test(name)) rank += 60;
+      if (/(guy|davis|jason|tony|eric|christopher|alex|tom|daniel|aaron|evan|oliver|arthur|matthew)/i.test(name)) rank += 25;
+      if (/compact|espeak|festival|flite|novelty|whisper/i.test(name)) rank -= 100;
+      if (voice.default) rank += 3;
+      return rank;
+    };
+    return candidates.sort((a, b) => quality(b) - quality(a))[0] || null;
+  } catch { return null; }
+}
+
+function clearSpeech(session, cancel = true) {
+  if (!session) return;
+  clearTimeout(session.timer);
+  session.utterance.onstart = session.utterance.onend = session.utterance.onerror = null;
+  if (currentSpeech === session) currentSpeech = null;
+  if (cancel) {
+    try { speechEngine.cancel(); } catch {}
+  }
+}
+
 function stopAudio() {
+  audioRevision += 1;
+  clearSpeech(currentSpeech);
   const audio = currentAudio;
   if (!audio) return;
   currentAudio = null;
@@ -57,17 +100,74 @@ function stopAudio() {
 function playAudio(index, done) {
   GameSound.quiet();
   stopAudio();
-  const audio = new Audio(lesson === 6 ? `/lesson/6/audio/${index}.mp3` : `/static/audio/${index}.mp3`);
-  currentAudio = audio;
-  audio.playbackRate = Number(byId('speed').value);
+  const token = audioRevision;
+  const rate = Number(byId('speed').value) || 0.9;
+  let completed = false;
   function finish(success) {
-    if (currentAudio !== audio) return;
+    if (completed || token !== audioRevision) return;
+    completed = true;
     stopAudio();
     done(success);
   }
-  audio.onended = () => finish(true);
-  audio.onerror = () => finish(false);
-  audio.play().catch(() => finish(false));
+  function recordedFallback() {
+    if (completed || token !== audioRevision) return;
+    const audio = new Audio(lesson === 6 ? `/lesson/6/audio/${index}.mp3` : `/static/audio/${index}.mp3`);
+    currentAudio = audio;
+    audio.playbackRate = rate;
+    audio.onended = () => { if (currentAudio === audio) finish(true); };
+    audio.onerror = () => { if (currentAudio === audio) finish(false); };
+    try {
+      const playback = audio.play();
+      if (playback && playback.catch) playback.catch(() => { if (currentAudio === audio) finish(false); });
+    } catch { finish(false); }
+  }
+
+  const i = Number(index);
+  const word = Number.isInteger(i) && i >= 0
+    ? (words[i]?.[0] || byId('vocab').querySelector(`[data-audio="${i}"] strong`)?.textContent)
+    : '';
+  const voice = naturalEnglishVoice();
+  if (!speechEngine || !voice || !word || typeof window.SpeechSynthesisUtterance !== 'function') {
+    recordedFallback();
+    return;
+  }
+  let session;
+  function fallback() {
+    if (token !== audioRevision || currentSpeech !== session || completed) return;
+    clearSpeech(session);
+    recordedFallback();
+  }
+  try {
+    // Replace typography-only ellipsis with a natural spoken phrase; use
+    // the original textbook words rather than the Chinese definition.
+    const spoken = word.replace(/\s*(?:\.{3}|…+)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    const utterance = new window.SpeechSynthesisUtterance(spoken);
+    utterance.voice = voice;
+    utterance.lang = voice.lang || 'en-US';
+    utterance.rate = rate;
+    utterance.pitch = 1;
+    utterance.volume = 1;
+    session = {utterance, timer: null};
+    currentSpeech = session;
+    utterance.onstart = () => {
+      if (currentSpeech !== session || token !== audioRevision) return;
+      clearTimeout(session.timer);
+      session.timer = setTimeout(fallback, 10000);
+    };
+    utterance.onend = () => {
+      if (currentSpeech !== session || token !== audioRevision) return;
+      clearSpeech(session, false);
+      finish(true);
+    };
+    utterance.onerror = fallback;
+    session.timer = setTimeout(fallback, 4500);
+    // Speak in the original tap handler to avoid mobile autoplay restrictions.
+    if (speechEngine.paused) speechEngine.resume();
+    speechEngine.speak(utterance);
+  } catch {
+    if (session && currentSpeech === session) clearSpeech(session);
+    recordedFallback();
+  }
 }
 
 function count(stage) {
