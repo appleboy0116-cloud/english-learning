@@ -19,6 +19,7 @@ let busy = false;
 let checkingExpiry = false;
 let audio;
 let recognition;
+let cancelSpeaking;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -43,14 +44,24 @@ function storeExam(data) {
 
 function stopMedia() {
   if (audio) {
-    audio.onended = audio.onerror = null;
-    audio.pause();
+    const current = audio;
     audio = null;
+    current.onended = current.onerror = null;
+    current.pause();
+    current.removeAttribute('src');
+    current.load();
+  }
+  if (cancelSpeaking) {
+    const cancel = cancelSpeaking;
+    cancelSpeaking = null;
+    cancel();
   }
   if (recognition) {
-    recognition.onresult = recognition.onerror = recognition.onend = recognition.onstart = null;
-    try { recognition.abort(); } catch {}
+    const current = recognition;
     recognition = null;
+    current.onresult = current.onerror = current.onend = current.onstart =
+      current.onaudiostart = current.onspeechend = current.onnomatch = null;
+    try { current.abort(); } catch {}
   }
 }
 
@@ -60,7 +71,7 @@ async function request(path, payload) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(10000),
+    signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10000) : undefined,
   });
   if (response.status === 404 || response.status === 410) return null;
   if (!response.ok) throw Error('連線失敗，請再試一次。');
@@ -218,31 +229,202 @@ function showOrdering(parts) {
 
 function showSpeaking() {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const hint = element('p', '按「開始朗讀」後，等畫面顯示「現在請朗讀」再說英文。', 'muted');
+  hint.setAttribute('aria-live', 'polite');
+  const preview = element('p', '', 'answer-result');
+  preview.hidden = true;
+  preview.setAttribute('aria-live', 'polite');
+  let captured = '';
+  let active = null;
+  let listening = false;
+  let stopping = false;
+  let startupTimer, listenTimer, settleTimer;
+  let generation = 0;
+
+  function current(attempt) {
+    return active === attempt && recognition === attempt && record.isConnected && !busy;
+  }
+
+  function clearTimers() {
+    clearTimeout(startupTimer);
+    clearTimeout(listenTimer);
+    clearTimeout(settleTimer);
+  }
+
+  function release(attempt) {
+    clearTimers();
+    if (!attempt) return;
+    attempt.onresult = attempt.onerror = attempt.onend = attempt.onstart =
+      attempt.onaudiostart = attempt.onspeechend = attempt.onnomatch = null;
+    if (recognition === attempt) recognition = null;
+    if (active === attempt) active = null;
+    try { attempt.abort(); } catch {}
+    listening = stopping = false;
+  }
+
+  function resetControls() {
+    record.textContent = '重新朗讀';
+    record.disabled = !Recognition;
+    finishReading.hidden = true;
+    finishReading.disabled = false;
+    send.hidden = !captured;
+    skip.hidden = false;
+  }
+
+  function retry(message, preserve = false) {
+    if (!record.isConnected || busy) return;
+    release(active);
+    cancelSpeaking = null;
+    if (!preserve) {
+      captured = '';
+      preview.hidden = true;
+      preview.textContent = '';
+    }
+    resetControls();
+    status.textContent = message;
+  }
+
+  function useCaptured(attempt, message) {
+    if (!current(attempt)) return;
+    retry(message, Boolean(captured));
+  }
+
+  function accept(attempt, transcript) {
+    if (!current(attempt) || !transcript) return;
+    captured = transcript.trim().slice(0, 250);
+    if (!captured) return;
+    release(attempt);
+    cancelSpeaking = null;
+    submit(captured);
+  }
+
+  function requestStop(attempt) {
+    if (!current(attempt) || stopping) return;
+    stopping = true;
+    clearTimeout(listenTimer);
+    clearTimeout(startupTimer);
+    finishReading.disabled = true;
+    status.textContent = '正在辨識，請稍候…';
+    // Some mobile engines never emit a terminal event. Keep any recognized
+    // interim text available for explicit submission instead of locking the question.
+    settleTimer = setTimeout(() => useCaptured(attempt, captured
+      ? '已收到語音辨識文字，請確認後送出或重新朗讀。'
+      : '尚未收到語音，請再試一次。'), 3500);
+    try { attempt.stop(); } catch {
+      useCaptured(attempt, captured ? '請確認辨識結果後送出。' : '無法完成辨識，請重新朗讀。');
+    }
+  }
+
   const skip = button('設備無法辨識，跳過', () => submit(''));
+  const send = button('送出辨識結果', () => {
+    if (!active && captured) submit(captured);
+  }, 'primary');
+  send.hidden = true;
+  const finishReading = button('朗讀完成，開始辨識', () => {
+    if (active) requestStop(active);
+  });
+  finishReading.hidden = true;
+
   const record = button('開始朗讀', () => {
+    if (!Recognition || busy || active) return;
     GameSound.quiet();
     stopMedia();
+    const version = ++generation;
+    captured = '';
+    preview.hidden = true;
+    preview.textContent = '';
+    send.hidden = true;
+    finishReading.hidden = true;
     record.disabled = true;
     status.textContent = '正在開啟麥克風…';
-    function retry() {
-      if (!record.isConnected || busy) return;
-      record.disabled = false;
-      status.textContent = '沒有收到可辨識的語音，請檢查麥克風後重試。';
+    let attempt;
+    function ready() {
+      if (!current(attempt) || listening || stopping) return;
+      listening = true;
+      clearTimeout(startupTimer);
+      finishReading.hidden = false;
+      finishReading.disabled = false;
+      status.textContent = '現在請朗讀，說完可按「朗讀完成」。';
+      listenTimer = setTimeout(() => requestStop(attempt), 10000);
     }
     try {
-      recognition = new Recognition();
-      recognition.lang = 'en-US';
-      recognition.onstart = () => { status.textContent = '請朗讀畫面上的英文。'; };
-      recognition.onresult = event => submit(event.results[0][0].transcript.trim().slice(0, 250));
-      recognition.onerror = recognition.onend = retry;
-      recognition.start();
-    } catch { retry(); }
+      attempt = new Recognition();
+      active = recognition = attempt;
+      cancelSpeaking = () => {
+        ++generation;
+        release(attempt);
+      };
+      attempt.lang = 'en-US';
+      attempt.continuous = false;
+      attempt.interimResults = true;
+      attempt.maxAlternatives = 1;
+      attempt.onstart = attempt.onaudiostart = ready;
+      attempt.onresult = event => {
+        if (!current(attempt) || generation !== version) return;
+        // Read the full list: Android and Safari can send multiple segments,
+        // replace partial hypotheses, or return a result without a start event.
+        let words = [];
+        let final = true;
+        for (let i = 0; i < (event.results?.length || 0); i++) {
+          const result = event.results[i];
+          const text = result?.[0]?.transcript?.trim();
+          if (text) words.push(text);
+          if (result?.isFinal === false) final = false;
+        }
+        const value = words.join(' ').trim().slice(0, 250);
+        if (!value) return;
+        captured = value;
+        preview.hidden = false;
+        preview.textContent = '辨識結果：' + captured;
+        if (final) {
+          accept(attempt, captured);
+          return;
+        }
+        if (!stopping) {
+          ready();
+          status.textContent = '已收到語音，說完可按「朗讀完成」。';
+        }
+      };
+      attempt.onerror = event => {
+        if (!current(attempt)) return;
+        const messages = {
+          'not-allowed': '語音辨識未獲授權。請確認瀏覽器的麥克風及語音辨識權限後重試。',
+          'audio-capture': '無法讀取麥克風。請結束其他正在使用麥克風的程式後重試。',
+          'network': '語音辨識服務連線失敗（不一定是麥克風權限問題），請確認網路或改用 Chrome / Safari。',
+          'service-not-allowed': '此瀏覽器的語音辨識服務不可用，請改用 Chrome / Safari 的一般網頁分頁。',
+          'no-speech': '沒有收到可辨識的語音，請靠近麥克風重試。',
+          'language-not-supported': '此裝置的英文語音辨識服務不可用，請改用支援的瀏覽器。',
+        };
+        const message = messages[event.error] || '辨識中斷，請重新朗讀。';
+        useCaptured(attempt, captured ? message + ' 可以送出已辨識的文字，或重新朗讀。' : message);
+      };
+      attempt.onnomatch = () => useCaptured(attempt, '未取得完整辨識結果，請重新朗讀或確認已辨識文字。');
+      attempt.onend = () => {
+        if (!current(attempt)) return;
+        clearTimeout(startupTimer);
+        clearTimeout(listenTimer);
+        clearTimeout(settleTimer);
+        // Let a late final result arrive before releasing the recognizer.
+        settleTimer = setTimeout(() => useCaptured(attempt, captured
+          ? '已收到辨識文字，請送出或重新朗讀。'
+          : '未收到語音，請確認麥克風與辨識服務後再試。'), 500);
+      };
+      startupTimer = setTimeout(() => useCaptured(attempt,
+        '麥克風或語音辨識服務未啟動，請重新朗讀；若持續發生請改用一般 Chrome / Safari 網頁。'), 12000);
+      // Start directly in the tap event to preserve mobile user activation.
+      attempt.start();
+    } catch {
+      retry('無法啟動語音辨識，請確認權限與瀏覽器支援後重試。');
+    }
   }, 'primary');
-  record.hidden = !Recognition;
-  if (!Recognition) status.textContent = '此瀏覽器不支援語音辨識。';
+  record.disabled = !Recognition;
+  if (!Recognition) {
+    hint.textContent = '此瀏覽器沒有語音辨識功能，即使已允許麥克風也無法辨識。請在 Chrome（Android）或 Safari（iPhone）一般網頁分頁開啟。';
+    status.textContent = '瀏覽器不支援語音辨識；可先跳過本題。';
+  }
   const controls = element('div', '', 'controls');
-  controls.append(record, skip);
-  panel.append(controls);
+  controls.append(record, finishReading, send, skip);
+  panel.append(hint, preview, controls);
 }
 
 async function update(payload, retry) {
