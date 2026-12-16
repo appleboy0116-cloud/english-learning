@@ -47,6 +47,29 @@
         </div>
       </a>
     </nav>
+    <section id="parent-access" class="panel parent-access" aria-labelledby="parent-access-title">
+      <h2 id="parent-access-title">家長查閱學習狀況</h2>
+      <p class="muted">選擇孩子的座號，輸入老師提供的查閱碼，即可查看 L5、L6 每週學習分析。</p>
+      {% if parent_error == 'seat' %}<p class="status" role="alert">請選擇 1 至 {{ student_seat_limit }} 號的學生座號。</p>{% endif %}
+      {% if parent_error == 'code' %}<p class="status" role="alert">查閱碼不符，請確認座號及查閱碼後再試。</p>{% endif %}
+      {% if parent_error == 'rate_limited' %}<p class="status" role="alert">輸入錯誤次數過多，請稍後再試。</p>{% endif %}
+      <form class="parent-access-form" method="post" action="{{ url_for('family_entry') }}">
+        <label for="parent-seat">學生座號
+          <select id="parent-seat" name="seat" required>
+            <option value="">請選擇座號</option>
+            {% for seat in range(1, student_seat_limit + 1) %}
+            <option value="{{ seat }}"{% if seat == parent_seat %} selected{% endif %}>{{ seat }} 號</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label for="parent-code">查閱碼
+          <input id="parent-code" name="code" type="password" maxlength="24" required
+                 autocomplete="current-password" autocapitalize="characters" spellcheck="false"
+                 placeholder="輸入老師提供的查閱碼">
+        </label>
+        <button type="submit" class="primary">查看學習報告</button>
+      </form>
+    </section>
     <section class="panel leaderboard" aria-labelledby="leaderboard-title">
       <div class="leaderboard-heading">
         <div>

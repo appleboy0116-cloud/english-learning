@@ -189,7 +189,10 @@ def current_leaderboard():
 def home():
     rankings, friday, thursday = current_leaderboard()
     return render_template('courses.html', rankings=rankings, week_start=friday,
-                           week_end=thursday, leaderboard_rate=LEADERBOARD_RATE)
+                           week_end=thursday, leaderboard_rate=LEADERBOARD_RATE,
+                           student_seat_limit=STUDENT_SEAT_LIMIT,
+                           parent_seat=request.args.get('parent_seat', type=int),
+                           parent_error=request.args.get('parent_error'))
 
 
 @app.get('/leaderboard/live')
@@ -861,11 +864,24 @@ def update_weekly_code():
     return redirect(url_for('admin_weekly', seat=seat, week=request.form.get('week')), code=303)
 
 
+@app.post('/weekly/access')
+def family_entry():
+    seat = request.form.get('seat', type=int)
+    if seat is None or not 1 <= seat <= STUDENT_SEAT_LIMIT:
+        return parent_entry_error('seat')
+    return family_weekly(seat, from_home=True)
+
+
+def parent_entry_error(error, seat=None):
+    return redirect(url_for('home', parent_error=error, parent_seat=seat,
+                            _anchor='parent-access'), code=303)
+
+
 @app.route('/weekly/<int:seat>', methods=['GET', 'POST'])
-def family_weekly(seat):
+def family_weekly(seat, from_home=False):
     if not 1 <= seat <= TEACHER_TEST_SEAT:
         abort(404)
-    if request.method == 'POST' and request.form.get('action') == 'logout':
+    if not from_home and request.method == 'POST' and request.form.get('action') == 'logout':
         grant = session.get('weekly_grant', {})
         if grant.get('seat') == seat:
             session.pop('weekly_grant', None)
@@ -881,6 +897,8 @@ def family_weekly(seat):
             ).fetchone()
             active_window = attempts is not None and now - attempts['window_started'] < 600
             if active_window and attempts['failures'] >= 10:
+                if from_home:
+                    return parent_entry_error('rate_limited', seat)
                 return render_template('weekly_access.html', seat=seat, rate_limited=True), 429
             entered = request.form.get('code', '').replace('-', '').strip().upper()
             if code and hmac.compare_digest(fingerprint, weekly_code_fingerprint(entered)):
@@ -894,6 +912,8 @@ def family_weekly(seat):
                     (seat, attempts['window_started'] if active_window else now,
                      attempts['failures'] + 1 if active_window else 1),
                 )
+            if from_home:
+                return parent_entry_error('code', seat)
             return render_template('weekly_access.html', seat=seat, invalid=True), 403
         grant = session.get('weekly_grant', {})
         if (not code or grant.get('seat') != seat or grant.get('expires', 0) <= time.time()

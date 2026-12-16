@@ -310,3 +310,16 @@ summary { cursor: pointer; font-weight: 750; }
   .leaderboard-table :is(td, th) { padding-inline: .1rem; font-size: .82rem; }
   .leaderboard-table strong { font-size: .98rem; }
 }
+
+.parent-access > p { margin-bottom: .8rem; }
+.parent-access-form {
+  display: grid;
+  grid-template-columns: minmax(7rem, .65fr) minmax(11rem, 1fr) auto;
+  gap: .75rem;
+  align-items: end;
+}
+.parent-access-form label { display: grid; gap: .3rem; font-weight: 700; min-width: 0; }
+.parent-access-form :is(select, input) { width: 100%; min-width: 0; font-weight: 400; }
+@media (max-width: 36rem) {
+  .parent-access-form { grid-template-columns: 1fr; }
+}
