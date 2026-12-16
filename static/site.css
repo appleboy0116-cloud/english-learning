@@ -153,6 +153,15 @@ select, input { border: 1px solid #b2a9d9; background: white; border-radius: .6r
   width: 100%; min-height: 4.3rem; display: flex; align-items: center; justify-content: space-between; gap: .65rem;
   text-align: left; border: 1px solid var(--line); border-radius: .75rem; background: #faf9ff; padding: .55rem .7rem;
 }
+.word-entry {
+  display: flex; flex-direction: column; gap: .65rem;
+  min-width: 0; padding: .55rem; border: 1px solid var(--line);
+  border-radius: .85rem; background: white;
+}
+.word-entry .word { border: 0; }
+.word-example { margin: 0 .2rem; line-height: 1.5; overflow-wrap: anywhere; }
+.word-example strong { color: var(--green); }
+.example-play { align-self: flex-start; margin: auto .2rem 0; min-height: 2.75rem; }
 .word strong, .word small { display: block; }
 .word small { color: var(--muted); margin-top: .18rem; font-size: .88rem; }
 .play-icon { display: grid; place-items: center; flex: 0 0 1.75rem; height: 1.75rem; color: var(--green); background: var(--mint); border-radius: 50%; font-size: .65rem; }

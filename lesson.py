@@ -37,4 +37,15 @@ WORDS = [
     ('dinner', '晚餐', '名', 'We have <dinner> at six.'),
 ]
 
-NOTES = [('everybody', '同 everyone，每個人'), ('weekends', '週末（複數）'), ('on weekends', '在週末'), ('days', '日、天（複數）'), ('lives', '生活（複數）'), ('at the party', '在派對上'), ('afternoon', '下午'), ('find', '找到'), ('How many weeks are there in a month?', '一個月有幾個星期？')]
+NOTES = [
+    ('everybody', '同 everyone，每個人', '<Everybody> is at the party.'),
+    ('weekends', '週末（複數）', 'Our team practices on <weekends>.'),
+    ('on weekends', '在週末', 'We play basketball <on weekends>.'),
+    ('days', '日、天（複數）', 'There are seven <days> in a week.'),
+    ('lives', '生活（複數）', 'School is part of our <lives>.'),
+    ('at the party', '在派對上', 'We are chatting <at the party>.'),
+    ('afternoon', '下午', 'The meeting is in the <afternoon>.'),
+    ('find', '找到', 'Can you <find> your watch?'),
+    ('How many weeks are there in a month?', '一個月有幾個星期？',
+     '<How many weeks are there in a month?>'),
+]

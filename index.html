@@ -99,28 +99,35 @@
 
       <section id="vocab" class="panel">
         <div class="section-heading">
-          <div><h2>單字表</h2><p class="muted">點選英文可聽發音。</p></div>
+          <div><h2>單字表</h2><p class="muted">點選單字聽發音，或播放完整例句。</p></div>
           <label class="speed">語速
             <select id="speed"><option value="0.9">正常</option><option value="0.68">慢速</option></select>
           </label>
         </div>
         <p id="vocab-status" class="status" role="status"></p>
+        {% macro word_entry(word, meaning, category, sentence, index) %}
+          {% set before, keyword, after = sentence.partition('<') %}
+          {% set target, end, rest = after.partition('>') %}
+          <li class="word-entry">
+            <button type="button" class="word" data-audio="{{ index }}">
+              <span><strong lang="en">{{ word }}</strong><small>{% if category %}{{ category }}・{% endif %}{{ meaning }}</small></span>
+              <span class="play-icon" aria-hidden="true">▶</span>
+            </button>
+            <p class="word-example" lang="en">{{ before }}{% if keyword %}<strong>{{ target }}</strong>{{ rest }}{% endif %}</p>
+            <button type="button" class="secondary example-play" data-example-audio="{{ index }}"
+                    aria-label="播放 {{ word }} 的例句"><span aria-hidden="true">▶</span> 播放例句</button>
+          </li>
+        {% endmacro %}
         <ul class="word-grid">
           {% for word, meaning, category, sentence in words %}
-          <li><button type="button" class="word" data-audio="{{ loop.index0 }}">
-            <span><strong lang="en">{{ word }}</strong><small>{{ category }}・{{ meaning }}</small></span>
-            <span class="play-icon" aria-hidden="true">▶</span>
-          </button></li>
+            {{ word_entry(word, meaning, category, sentence, loop.index0) }}
           {% endfor %}
         </ul>
         <details class="notes">
           <summary>教材補充單字與例句</summary>
           <ul class="word-grid">
-            {% for term, meaning in notes %}
-            <li><button type="button" class="word" data-audio="{{ words|length + loop.index0 }}">
-              <span><strong lang="en">{{ term }}</strong><small>{{ meaning }}</small></span>
-              <span class="play-icon" aria-hidden="true">▶</span>
-            </button></li>
+            {% for term, meaning, sentence in notes %}
+              {{ word_entry(term, meaning, '', sentence, words|length + loop.index0) }}
             {% endfor %}
           </ul>
         </details>

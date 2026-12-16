@@ -38,8 +38,14 @@ WORDS = [
     ('friendly', '友善的', '形', 'My new classmates are <friendly>.'),
 ]
 NOTES = [
-    ('yard', '庭院'), ('visit', '參觀（地點）；拜訪（人）'), ('around', '周圍；環繞'),
-    ('after work', '下班後'), ('big', '大的'), ('worry about', '擔心……'),
-    ('put on', '穿上；戴上（動作）'), ('look for', '尋找（尚未找到）'),
-    ('foot', '腳（單數）'), ('lots of', '許多的'),
+    ('yard', '庭院', 'The children are playing in the <yard>.'),
+    ('visit', '參觀（地點）；拜訪（人）', 'Can we <visit> the library?'),
+    ('around', '周圍；環繞', 'There are trees <around> the playground.'),
+    ('after work', '下班後', 'My dad works out <after work>.'),
+    ('big', '大的', 'There is a <big> basket in the gym.'),
+    ('worry about', '擔心……', "Don't <worry about> the new school."),
+    ('put on', '穿上；戴上（動作）', 'Please <put on> your hat before you go outside.'),
+    ('look for', '尋找（尚未找到）', "Let's <look for> your bag in the gym."),
+    ('foot', '腳（單數）', 'My left <foot> is cold.'),
+    ('lots of', '許多的', 'There are <lots of> books on the shelf.'),
 ]

@@ -153,7 +153,7 @@ function stopAudio() {
   audio.load();
 }
 
-function playAudio(index, done) {
+function playAudio(index, done, exampleText = '') {
   GameSound.quiet();
   stopAudio();
   const token = audioRevision;
@@ -167,7 +167,10 @@ function playAudio(index, done) {
   }
   function recordedFallback() {
     if (completed || token !== audioRevision) return;
-    const audio = new Audio(lesson === 6 ? `/lesson/6/audio/${index}.mp3` : `/static/audio/${index}.mp3`);
+    const path = exampleText
+      ? `/lesson/${lesson}/examples/${index}.mp3`
+      : lesson === 6 ? `/lesson/6/audio/${index}.mp3` : `/static/audio/${index}.mp3`;
+    const audio = new Audio(path);
     currentAudio = audio;
     audio.playbackRate = rate;
     audio.onended = () => { if (currentAudio === audio) finish(true); };
@@ -179,9 +182,9 @@ function playAudio(index, done) {
   }
 
   const i = Number(index);
-  const word = Number.isInteger(i) && i >= 0
+  const word = exampleText || (Number.isInteger(i) && i >= 0
     ? (words[i]?.[0] || byId('vocab').querySelector(`[data-audio="${i}"] strong`)?.textContent)
-    : '';
+    : '');
   const {enabled, voice} = naturalEnglishVoice();
   if (!enabled || !word || typeof window.SpeechSynthesisUtterance !== 'function') {
     recordedFallback();
@@ -619,13 +622,15 @@ byId('seats').addEventListener('click', async event => {
 setupVoiceChoice();
 
 byId('vocab').addEventListener('click', event => {
-  const word = event.target.closest('[data-audio]');
-  if (!word) return;
+  const control = event.target.closest('[data-audio], [data-example-audio]');
+  if (!control) return;
+  const isExample = 'exampleAudio' in control.dataset;
+  const text = isExample ? control.closest('.word-entry').querySelector('.word-example').textContent.trim() : '';
   const status = byId('vocab-status');
   status.textContent = '';
-  playAudio(word.dataset.audio, success => {
+  playAudio(isExample ? control.dataset.exampleAudio : control.dataset.audio, success => {
     if (!success) status.textContent = '無法載入發音，請確認網路後再試一次。';
-  });
+  }, text);
 });
 
 nav.addEventListener('click', event => {

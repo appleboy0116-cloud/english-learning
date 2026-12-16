@@ -217,8 +217,19 @@ def lesson_six():
 
 @app.get('/lesson/6/audio/<int:index>.mp3')
 def lesson_six_audio(index):
-    root = Path(__file__).with_name('static') / 'lesson6-audio'
-    clips = json.loads((root / 'index.json').read_text())
+    return audio_clip('lesson6-audio', 'index.json', index)
+
+
+@app.get('/lesson/<int:lesson>/examples/<int:index>.mp3')
+def lesson_example_audio(lesson, index):
+    if lesson not in LESSON_BANKS:
+        abort(404)
+    return audio_clip('example-audio', f'{lesson}.json', index)
+
+
+def audio_clip(directory, manifest, index):
+    root = Path(__file__).with_name('static') / directory
+    clips = json.loads((root / manifest).read_text())
     if not 0 <= index < len(clips):
         abort(404)
     pack, offset, length = clips[index]
