@@ -13,7 +13,7 @@
 <section class="main-wrap" aria-label="3D 教室">
 <div class="bar"><div class="buttons" aria-label="切換視角">
 <button id="first" aria-pressed="true">第一人稱</button><button id="third" aria-pressed="false">第三人稱</button><button id="ar" aria-pressed="false">相機 AR</button>
-</div><div class="counters"><span id="progress">寶物 0 / 5</span><time class="time" id="timer">05:00</time></div></div>
+</div><div class="counters"><span id="progress">寶物 0 / 5</span><time class="time" id="timer">07:00</time></div></div>
 <div class="view" id="view">
 <video id="camera" class="camera" autoplay playsinline muted hidden></video><canvas id="world" aria-label="可移動的 3D 教室"></canvas>
 <div class="cross" id="cross" hidden></div><div class="spot" id="zone">教室入口</div>
@@ -21,9 +21,9 @@
 <div class="touch" id="touch" hidden><button data-move="left" aria-label="左轉">↶</button><button data-move="forward" aria-label="前進">↑</button><button data-move="back" aria-label="後退">↓</button><button data-move="right" aria-label="右轉">↷</button></div>
 <button class="near" id="inspect" hidden>查看寶物</button>
 <div class="overlay" id="overlay">
-<section class="card" id="welcome"><div class="eyebrow">English treasure hunt</div><h2>Jones 老師的尋寶任務</h2><p>看英文線索，在教室找到 5 件寶物。每回合 5 分鐘，每天最多玩 3 次。</p>
+<section class="card" id="welcome"><div class="eyebrow">English treasure hunt</div><h2>Jones 老師的尋寶任務</h2><p>跟著英文線索找 5 件寶物。題目取自 115 學年度國一康軒英語 L5、L6，30 題輪替。每局 7 分鐘，遊玩不限次數。</p>
 <div class="start-form"><label>選擇座號<select id="seat"></select></label><button class="primary" id="start">開始尋寶</button></div><p class="small" id="quota" aria-live="polite"></p></section>
-<section class="card" id="puzzle" hidden role="dialog" aria-modal="true" aria-labelledby="puzzle-title"><div class="eyebrow">Found a treasure</div><h2 id="puzzle-title">解開寶物</h2><p id="question" lang="en"></p><div class="options" id="choices"></div><p class="status" id="answer" aria-live="polite"></p><button id="close" class="outline">回到教室</button></section>
+<section class="card" id="puzzle" hidden role="dialog" aria-modal="true" aria-labelledby="puzzle-title"><div class="eyebrow" id="puzzle-lesson" lang="en">Lesson 5</div><h2 id="puzzle-title">解開寶物</h2><p id="question" lang="en"></p><div class="options" id="choices"></div><p class="status" id="answer" aria-live="polite"></p><button id="close" class="outline">回到教室</button></section>
 <section class="card" id="result" hidden><h2 id="result-title"></h2><p id="result-summary"></p><button class="primary" id="again">返回選單</button></section>
 </div></div>
 <div class="foot" id="foot">鍵盤 W／S 移動、A／D 轉向，或使用畫面按鈕。拖曳可改變視線。</div>
@@ -314,19 +314,56 @@ function resize() {
   context.setTransform(scale,0,0,scale,0,0);
 }
 
-const tasks = [
-  {target:'notebook',clue:'Look for a notebook on a desk on the left.',question:'What do you write your notes in?',right:'A notebook',wrong:['A clock','A basket','A door']},
-  {target:'clock',clue:'What time is it? Look near the top of the board.',question:'Which question asks about the time?',right:'What time is it?',wrong:['What day is it?','Where is it?','How old is it?']},
-  {target:'shelf',clue:'Find the shelf next to the board.',question:'Put the books ___ the shelf.',right:'on',wrong:['at','to','from']},
-  {target:'basket',clue:'Find a basket on a desk on the right.',question:'Which English word means 籃子?',right:'basket',wrong:['basketball','building','playground']},
-  {target:'door',clue:'Hurry up! Look for the door on the right wall.',question:'What does “Hurry up!” mean?',right:'快一點！',wrong:['慢慢來。','醒來吧！','安靜一下。']},
-  {target:'sandwich',clue:'I am hungry. Please find my sandwich on a desk on the right.',question:'Which sentence tells you someone wants to eat?',right:'I am hungry.',wrong:['I am outside.','I am late.','I am friendly.']},
-  {target:'group',clue:'We are preparing for the group chat. Find the envelope on the left.',question:'Can I ___ the group chat?',right:'join',wrong:['wear','rise','shine']},
+// Each row is a five-stop route, with five different objects and both lessons.
+const routes = [
+  [
+    [5,'clock','Look at the clock near the board.','A: What time is it? B: ___ seven twenty.','It’s',['They’re','There’s','I’m']],
+    [5,'group','Find the envelope on a desk on the left.','Can I ___ the group chat tonight?','join',['look','say','rise']],
+    [5,'door','Go to the door on the right.','Which sentence means「該上學了」?','It’s time for school.',['It’s seven o’clock.','It’s about school life.','It’s on Friday.']],
+    [6,'shelf','Look for the shelf next to the board.','Put your bag ___ the shelf.','on',['after','about','from']],
+    [6,'sandwich','Find the sandwich on a desk on the right.','I’m hungry. I want to eat a ___.','sandwich',['swing','shelf','building']],
+  ],
+  [
+    [5,'clock','Look for the clock above the desks.','A: What time is the meeting? B: It’s ___ 9 p.m.','at',['on','in','with']],
+    [5,'notebook','Find the notebook on a desk on the left.','I can’t find my watch. I’m looking ___ it.','for',['at','up','on']],
+    [5,'group','Look for the envelope on the left.','A: What’s the meeting about? B: It’s ___ our school life.','about',['with','after','at']],
+    [6,'door','Look for the door on the right wall.','You are new here. Can I show you ___?（帶你參觀）','around',['still','outside','after school']],
+    [6,'basket','Find the basket on a desk on the right.','There are three apples in the ___.（籃子）','basket',['basketball court','playground','restroom']],
+  ],
+  [
+    [5,'clock','Go to the clock near the board.','Today is Thursday. What day is tomorrow?','Friday',['Tuesday','Wednesday','Monday']],
+    [5,'group','Find the envelope on the left.','I’m preparing ___ the group chat tonight.','for',['at','on','from']],
+    [6,'shelf','Go to the shelf next to the board.','Which sentence means「他們正在體育館運動」?','They are working out in the gym.',['They work out after school.','They are working out outside.','They are resting in the gym.']],
+    [6,'notebook','Look for the notebook on the left.','A: Where is Mia? B: She’s in the ___.（圖書館）','library',['garden','restroom','gym']],
+    [6,'basket','Look for the basket on the right.','A: What are the children doing? B: They ___ on the seesaw.','are playing',['is playing','are play','playing']],
+  ],
+  [
+    [5,'door','Find the door on the right.','A: Isn’t the meeting on Friday? B: ___ It’s on Thursday.','No, it isn’t.',['Yes, it is.','No, they aren’t.','Yes, I am.']],
+    [5,'clock','Look for the clock near the board.','Which time is「早上八點」?','8 a.m.',['8 p.m.','12 p.m.','8 in the evening']],
+    [5,'sandwich','Look for the sandwich on a desk on the right.','A: What is Daniel doing now? B: He ___ dinner with his family.','is making',['are making','is make','making']],
+    [6,'shelf','Find the shelf to the left of the board.','Which sentence means「書在架子上」?','The books are on the shelf.',['The books are in the basket.','The basket is on the shelf.','The books are outside.']],
+    [6,'basket','Find the basket on a desk on the right.','We play basketball ___.（放學後）','after school',['at noon','tonight','in the morning']],
+  ],
+  [
+    [5,'notebook','Look for the notebook on the left.','A: ___ B: It’s Sunday.','What day is today?',['What time is it?','What are you doing?','What’s the meeting about?']],
+    [5,'group','Look for the envelope on a desk on the left.','It’s morning. Let’s ___ good morning to our friends.','say',['join','look','rise']],
+    [6,'door','Find the door on the right wall.','Please wait at the ___.（大門）','gate',['swing','seesaw','slide']],
+    [6,'sandwich','Go to the sandwich on the right.','Which sentence means「我放學後很餓」?','I’m hungry after school.',['I’m hungry at noon.','I’m still in the library.','I work out after school.']],
+    [6,'basket','Look for the basket on the right.','My new classmates are very ___.（友善的）','friendly',['hungry','large','outside']],
+  ],
+  [
+    [5,'clock','Find the clock near the board.','It’s 7 a.m. The sun is up. Which phrase fits?','Rise and shine!',['Good evening!','It’s time for dinner.','It’s nine at night.']],
+    [5,'notebook','Go to the notebook on a desk on the left.','Which sentence means「她正在上學的路上」?','She’s on her way to school.',['She’s still in the library.','She’s preparing for the group chat.','She’s making dinner.']],
+    [6,'door','Look for the door on the right.','A: I can’t find my bag. B: Don’t ___. I can help you.','worry',['wear','work out','put']],
+    [6,'shelf','Look for the shelf near the board.','Which phrase means「適應新環境」?','find one’s feet',['work out','show someone around','look for']],
+    [6,'sandwich','Find the sandwich on a desk on the right.','There are ___ books in the library.（許多書）','a lot of',['a few','one','no']],
+  ],
 ];
-const dailyLimit=3;
-const roundSeconds=300;
-const prefix='jones-classroom-quest-v1:';
-const taipei=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'});
+const tasks = routes.flat().map(([lesson,target,clue,question,right,wrong])=>({lesson,target,clue,question,right,wrong}));
+
+const roundSize=5;
+const roundSeconds=420;
+const prefix='jones-classroom-quest-v2:';
 let session=null;
 let seat=null;
 let hintOn=false;
@@ -342,23 +379,40 @@ let saving=false;
 let storageAvailable=true;
 let drag=null;
 
-function dateOf(now) {return taipei.format(new Date(now));}
-const keyFor=(seat,date)=>prefix+seat+':'+date;
-function record(seat,date) {
+const keyFor=seat=>prefix+seat;
+function record(seat) {
   try {
-    const data=JSON.parse(localStorage.getItem(keyFor(seat,date)));
-    if(data&&Number.isInteger(data.count)&&data.count>=0&&data.count<=dailyLimit)return data;
+    const data=JSON.parse(localStorage.getItem(keyFor(seat)));
+    if(data&&Array.isArray(data.pending)&&Array.isArray(data.previous))return data;
   } catch {}
-  return {count:0,active:null};
+  return {pending:[],previous:[],active:null};
 }
-function save(seat,date,data) {
-  try {localStorage.setItem(keyFor(seat,date),JSON.stringify(data));return true;}
+function save(seat,data) {
+  try {localStorage.setItem(keyFor(seat),JSON.stringify(data));return true;}
   catch {storageAvailable=false;return false;}
 }
 function shuffled(list) {
   const result=[...list];
   for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}
   return result;
+}
+function nextCycle(previous) {
+  // Mix prompts that share the same lesson and location. The resulting
+  // routes still visit five different locations and cover both lessons.
+  const pools=new Map();
+  const groupKey=task=>task.lesson+':'+task.target;
+  for(const index of shuffled(tasks.map((_,index)=>index))){
+    const key=groupKey(tasks[index]);
+    if(!pools.has(key))pools.set(key,[]);
+    pools.get(key).push(index);
+  }
+  const rounds=shuffled(routes.map(route=>shuffled(route.map(([lesson,target])=>
+    pools.get(groupKey({lesson,target})).pop()
+  ))));
+  // Five prior questions can touch at most five of the six new rounds.
+  const first=rounds.findIndex(round=>round.every(index=>!previous.includes(index)));
+  if(first>0)rounds.unshift(...rounds.splice(first,1));
+  return rounds;
 }
 function current() {return session?tasks[session.order[session.found.length]]:null;}
 function showStatus(text,error=false) {
@@ -378,29 +432,27 @@ function showModal(name) {
   $('scene-clue').hidden=Boolean(name)||!session;
   $('inspect').hidden=true;
 }
-function updateQuota() {
-  const today=dateOf(Date.now());
-  const selected=Number($('seat').value);
-  const data=record(selected,today);
+function updateStartMenu() {
+  const data=record(Number($('seat').value));
   const resumable=data.active?.deadline>Date.now();
   $('quota').textContent=storageAvailable
-    ? '今天還可開新局 '+(dailyLimit-data.count)+' 次（台灣時間）。'
-    : '瀏覽器無法儲存試玩次數，請下載後用瀏覽器開啟。';
+    ? '每局 5 題，同一座號會先輪完 30 題再重新抽題。'
+    : '瀏覽器無法儲存出題進度，請允許本網站儲存資料後重新整理。';
   $('start').textContent=resumable?'繼續尋寶':'開始尋寶';
-  $('start').disabled=!storageAvailable||(!resumable&&data.count>=dailyLimit);
+  $('start').disabled=!storageAvailable;
 }
 function renderMission() {
   const task=current();
   const found=session?.found.length??0;
-  $('progress').textContent='寶物 '+found+' / 5';
-  $('stepper').replaceChildren(...Array.from({length:5},(_,index)=>{
+  $('progress').textContent='寶物 '+found+' / '+roundSize;
+  $('stepper').replaceChildren(...Array.from({length:roundSize},(_,index)=>{
     return Object.assign(document.createElement('i'),{className:index<found?'done':task&&index===found?'active':''});
   }));
   $('read').disabled=!task||!('speechSynthesis' in window);
   $('hint').disabled=!task;
   $('hint').textContent=hintOn?'隱藏提示':'提示位置';
   $('finish').hidden=!session||modal==='result';
-  $('step-label').textContent=task?'線索 '+(found+1)+' / 5':'任務手冊';
+  $('step-label').textContent=task?'線索 '+(found+1)+' / '+roundSize:'任務手冊';
   $('clue-title').textContent=task?'找找看，寶物在哪裡？':'從教室入口出發';
   $('clue').textContent=task?task.clue:'Look around the classroom. Can you find all five treasures?';
   $('scene-clue').textContent=task?.clue??'';
@@ -422,14 +474,13 @@ async function begin() {
   try {
     await actionLock(()=>{
       const selected=Number($('seat').value);
-      const date=dateOf(Date.now());
-      const data=record(selected,date);
+      const data=record(selected);
       const now=Date.now();
       if(data.active?.deadline>now)session=data.active;
-      else if(data.count<dailyLimit){
-        const order=shuffled(tasks.map((_,index)=>index)).slice(0,5);
-        const active={id:String(now)+'-'+Math.random().toString(36).slice(2,7),date,deadline:now+roundSeconds*1000,order,found:[]};
-        if(save(selected,date,{count:data.count+1,active}))session=active;
+      else {
+        const [order,...pending]=data.pending.length?data.pending:nextCycle(data.previous);
+        const active={id:String(now)+'-'+Math.random().toString(36).slice(2,7),deadline:now+roundSeconds*1000,order,found:[]};
+        if(save(selected,{pending,previous:order,active}))session=active;
       }
       if(!session)return;
       seat=selected;
@@ -441,12 +492,12 @@ async function begin() {
       showStatus('讀完英文線索，靠近寶物後點它，或按「查看寶物」。');
       $('read').focus({preventScroll:true});
     });
-  } finally {saving=false;updateQuota();}
+  } finally {saving=false;updateStartMenu();}
 }
 function updateSaved(active) {
-  const recordData=record(seat,session.date);
+  const recordData=record(seat);
   if(recordData.active?.id!==session.id)return false;
-  return save(seat,session.date,{...recordData,active});
+  return save(seat,{...recordData,active});
 }
 function complete(reason) {
   if(!session||modal==='result')return;
@@ -454,12 +505,11 @@ function complete(reason) {
   stopCamera();
   if('speechSynthesis' in window)speechSynthesis.cancel();
   $('result-title').textContent=reason==='win'?'尋寶成功！':reason==='timeout'?'時間到！':'本局已結束';
-  const remaining=Math.max(0,dailyLimit-record(seat,dateOf(Date.now())).count);
-  $('result-summary').textContent='你找到了 '+session.found.length+' / 5 件寶物。今天還可開新局 '+remaining+' 次。';
+  $('result-summary').textContent='你找到了 '+session.found.length+' / '+roundSize+' 件寶物。回到選單就能開始下一局。';
   showModal('result');
   renderMission();
   hintOn=false;
-  showStatus(reason==='win'?'Great job! You found all five treasures.':'可從選單確認今天剩餘的試玩次數。');
+  showStatus(reason==='win'?'Great job! You found all five treasures.':'回到選單即可抽下一組新題。');
   $('hint').disabled=$('read').disabled=true;
   $('again').focus();
 }
@@ -473,6 +523,7 @@ function explore(key) {
     showStatus(session.found.includes(key)?'這件已經找到了，看看下一張線索。':'這件和目前的線索不符，再找找看。',true);
     return;
   }
+  $('puzzle-lesson').textContent='Lesson '+task.lesson;
   $('question').textContent=task.question;
   $('answer').textContent='';
   $('choices').replaceChildren(...shuffled([task.right,...task.wrong]).map(choice=>{
@@ -493,7 +544,7 @@ function explore(key) {
         return;
       }
       hintOn=false;
-      if(session.found.length===5){complete('win');return;}
+      if(session.found.length===roundSize){complete('win');return;}
       showModal(null);renderMission();
       showStatus('答對了！Jones 老師已給你下一張線索。');
       $('read').focus({preventScroll:true});
@@ -569,16 +620,16 @@ for(let index=1;index<=13;index++)$('seat').append(new Option(index===13?'13 號
 $('seat').value='13';
 try{const testKey=prefix+'check';localStorage.setItem(testKey,'1');localStorage.removeItem(testKey);}
 catch{storageAvailable=false;}
-$('seat').addEventListener('change',updateQuota);
+$('seat').addEventListener('change',updateStartMenu);
 $('start').addEventListener('click',begin);
 $('again').addEventListener('click',()=>{
   session=null;hintOn=false;lastNearby=null;pointerTarget=null;
   Object.assign(player,entry);
-  showModal('welcome');renderMission();updateQuota();
-  showStatus('可選擇座號查看今天還能玩幾次。');
+  showModal('welcome');renderMission();updateStartMenu();
+  showStatus('選擇座號，再開始下一局。');
   $('seat').focus();
 });
-$('finish').addEventListener('click',()=>{if(confirm('結束這一局？本局仍計入今天的試玩次數。'))complete('quit');});
+$('finish').addEventListener('click',()=>{if(confirm('結束這一局？下次開始會抽出另一組題目。'))complete('quit');});
 $('close').addEventListener('click',()=>{showModal(null);$('read').focus({preventScroll:true});});
 $('inspect').addEventListener('click',()=>explore(lastNearby));
 for(const value of ['first','third'])$(value).addEventListener('click',()=>{mode=value;cameraButtons();});
@@ -625,9 +676,9 @@ canvas.addEventListener('pointerup',event=>{
 });
 canvas.addEventListener('pointercancel',()=>{drag=null;});
 window.addEventListener('storage',event=>{
-  if(modal==='welcome'){updateQuota();return;}
-  if(!session||modal==='result'||event.key!==keyFor(seat,session.date))return;
-  const latest=record(seat,session.date).active;
+  if(modal==='welcome'){updateStartMenu();return;}
+  if(!session||modal==='result'||event.key!==keyFor(seat))return;
+  const latest=record(seat).active;
   if(latest?.id!==session.id){complete('quit');return;}
   if(latest.found.length>session.found.length){
     session=latest;hintOn=false;showModal(null);renderMission();
@@ -636,6 +687,6 @@ window.addEventListener('storage',event=>{
 });
 window.addEventListener('pagehide',stopCamera);
 new ResizeObserver(resize).observe(canvas);
-resize();renderMission();showModal('welcome');updateQuota();requestAnimationFrame(nextFrame);
+resize();renderMission();showModal('welcome');updateStartMenu();requestAnimationFrame(nextFrame);
 </script>
 </html>
