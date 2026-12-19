@@ -25,6 +25,7 @@ from mixed_exam import (
 )
 from sentence_scores import DURATION_SECONDS, QUESTION_COUNT, STAGE_NAMES, grade_sentence_round
 import rewards
+import treasure_records
 from weekly import (LEADERBOARD_RATE, MIN_ANSWERS, REVIEW_RATE, STRONG_RATE, friday_of,
                     selected_week, week_report, weekly_leaderboard)
 
@@ -141,6 +142,7 @@ def database():
             )
         ''')
         rewards.create_reward_tables(connection)
+        treasure_records.create_tables(connection)
         with connection:
             yield connection
     finally:
@@ -388,6 +390,17 @@ def admin():
     if not teacher_signed_in():
         return render_template('admin.html', chatgpt_url=TEACHER_CHATGPT_URL)
     return teacher_records()
+
+
+@app.post('/treasure/record')
+def treasure_record():
+    try:
+        values = treasure_records.validate(request.get_json(silent=True), TEACHER_TEST_SEAT, int(time.time() * 1000))
+    except ValueError:
+        abort(400)
+    with database() as connection:
+        treasure_records.save_round(connection, values)
+    return jsonify({'ok': True})
 
 
 @app.get('/reward')
@@ -742,6 +755,15 @@ def teacher_records():
     seat = request.args.get('seat', type=int)
     page = min(1_000_000, max(1, request.args.get('page', default=1, type=int)))
     mode = request.args.get('mode')
+    if mode == 'treasure':
+        seat = seat if seat in range(1, TEACHER_TEST_SEAT + 1) else None
+        with database() as connection:
+            connection.execute('BEGIN')
+            summary, totals, latest, rows, has_next = treasure_records.report(connection, seat, page, STUDENT_SEAT_LIMIT)
+        return render_template('admin.html', mode='treasure', rows=rows, treasure_summary=summary,
+                               totals=totals, latest=latest, seat=seat, page=page, has_next=has_next,
+                               student_limit=STUDENT_SEAT_LIMIT, test_seat=TEACHER_TEST_SEAT,
+                               student_url=STUDENT_SITE_URL, csrf_token=session['teacher_csrf'])
     if mode == 'rewards':
         return teacher_reward_records(seat if seat in range(1, TEACHER_TEST_SEAT + 1) else None)
     if seat not in range(1, STUDENT_SEAT_LIMIT + 1):

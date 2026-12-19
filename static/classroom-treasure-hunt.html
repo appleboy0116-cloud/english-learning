@@ -33,7 +33,7 @@
 <div class="stepper" id="stepper" aria-hidden="true"></div>
 <div class="clue"><div class="eyebrow" id="step-label">任務手冊</div><h2 id="clue-title">從教室入口出發</h2><p id="clue" lang="en">Look around the classroom. Can you find all five treasures?</p></div>
 <div class="actions"><button id="read" disabled>▶ 聽線索</button><button id="hint" disabled>提示位置</button></div>
-<p class="status" id="feedback" aria-live="polite">先選擇座號，再開始尋寶。</p>
+<p class="status" id="feedback" aria-live="polite">先選擇座號，再開始尋寶。</p><p class="small" id="record-sync" role="status" hidden>遊戲紀錄待同步，連線後會自動補傳。</p>
 <button class="outline" id="finish" hidden>結束這一局</button>
 </aside>
 </main></div>
@@ -391,6 +391,69 @@ function save(seat,data) {
   try {localStorage.setItem(keyFor(seat),JSON.stringify(data));return true;}
   catch {storageAvailable=false;return false;}
 }
+// Persist each round's latest snapshot until the teacher's server acknowledges it.
+const reportPrefix=prefix+'report:';
+const reportMemory=new Map();
+let reportBusy=false;
+let reportAgain=false;
+function queueReport(status='playing') {
+  if(!session||seat===null)return;
+  const started=session.deadline-roundSeconds*1000;
+  const packet={seat,round_id:session.id,started_ms:started,
+    elapsed_ms:status==='timeout'?roundSeconds*1000:Math.max(0,Math.min(roundSeconds*1000,Date.now()-started)),
+    found:session.found.length,wrong:Number.isInteger(session.wrong)?session.wrong:null,status};
+  const key=reportPrefix+seat+':'+session.id;
+  let stored=null;
+  try{stored=localStorage.getItem(key);}catch{}
+  const previous=stored||reportMemory.get(key);
+  if(previous){
+    try{
+      const old=JSON.parse(previous);
+      if(old.status!=='playing'||old.found>packet.found)return;
+    }catch{}
+  }
+  const raw=JSON.stringify(packet);
+  reportMemory.set(key,raw);
+  try{localStorage.setItem(key,raw);}catch{}
+  flushReports();
+}
+function pendingReports(){
+  const pending=new Map(reportMemory);
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(key?.startsWith(reportPrefix)){
+        const raw=localStorage.getItem(key);
+        if(raw)pending.set(key,raw);
+      }
+    }
+  }catch{}
+  return pending;
+}
+async function flushReports(){
+  if(reportBusy){reportAgain=true;return;}
+  reportBusy=true;
+  reportAgain=false;
+  try{
+    for(const [key,raw] of pendingReports()){
+      try{
+        const response=await fetch('/treasure/record',{method:'POST',
+          headers:{'Content-Type':'application/json'},body:raw,keepalive:true,
+          ...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(10000)}:{})});
+        if(!response.ok||!(await response.json()).ok)continue;
+        if(reportMemory.get(key)===raw)reportMemory.delete(key);
+        try{if(localStorage.getItem(key)===raw)localStorage.removeItem(key);}catch{}
+      }catch{}
+    }
+  }finally{
+    reportBusy=false;
+    $('record-sync').hidden=pendingReports().size===0;
+    if(reportAgain)flushReports();
+  }
+}
+window.addEventListener('online',flushReports);
+window.addEventListener('pageshow',flushReports);
+setInterval(flushReports,15000);
 function shuffled(list) {
   const result=[...list];
   for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}
@@ -479,11 +542,13 @@ async function begin() {
       if(data.active?.deadline>now)session=data.active;
       else {
         const [order,...pending]=data.pending.length?data.pending:nextCycle(data.previous);
-        const active={id:String(now)+'-'+Math.random().toString(36).slice(2,7),deadline:now+roundSeconds*1000,order,found:[]};
+        const active={id:String(now)+'-'+Math.random().toString(36).slice(2,7),deadline:now+roundSeconds*1000,order,found:[],wrong:0};
         if(save(selected,{pending,previous:order,active}))session=active;
       }
       if(!session)return;
       seat=selected;
+      if(session.found.length===roundSize){complete('win');return;}
+      queueReport();
       Object.assign(player,entry);
       hintOn=false;
       lastNearby=null;
@@ -497,11 +562,15 @@ async function begin() {
 function updateSaved(active) {
   const recordData=record(seat);
   if(recordData.active?.id!==session.id)return false;
+  if(recordData.active.found.length>session.found.length)return false;
+  if(Number.isInteger(recordData.active.wrong)&&Number.isInteger(session.wrong)){
+    session.wrong=Math.max(session.wrong,recordData.active.wrong);
+  }
   return save(seat,{...recordData,active});
 }
 function complete(reason) {
   if(!session||modal==='result')return;
-  updateSaved(null);
+  if(updateSaved(null))queueReport(reason);
   stopCamera();
   if('speechSynthesis' in window)speechSynthesis.cancel();
   $('result-title').textContent=reason==='win'?'尋寶成功！':reason==='timeout'?'時間到！':'本局已結束';
@@ -533,6 +602,12 @@ function explore(key) {
       if(!session||modal!=='puzzle'||current()!==task)return;
       if(Date.now()>=session.deadline){complete('timeout');return;}
       if(choice!==task.right){
+        if(Number.isInteger(session.wrong)){
+          const latest=record(seat).active;
+          session.wrong=Math.max(session.wrong,latest?.id===session.id&&Number.isInteger(latest.wrong)?latest.wrong:0)+1;
+          if(updateSaved(session))queueReport();
+          else session.wrong--;
+        }
         $('answer').textContent='差一點！再選一次。';
         button.disabled=true;
         return;
@@ -545,6 +620,7 @@ function explore(key) {
       }
       hintOn=false;
       if(session.found.length===roundSize){complete('win');return;}
+      queueReport();
       showModal(null);renderMission();
       showStatus('答對了！Jones 老師已給你下一張線索。');
       $('read').focus({preventScroll:true});
@@ -683,9 +759,11 @@ window.addEventListener('storage',event=>{
   if(latest.found.length>session.found.length){
     session=latest;hintOn=false;showModal(null);renderMission();
     showStatus('已同步另一個分頁的尋寶進度。');
+  }else if(Number.isInteger(latest.wrong)&&Number.isInteger(session.wrong)){
+    session.wrong=Math.max(session.wrong,latest.wrong);
   }
 });
-window.addEventListener('pagehide',stopCamera);
+window.addEventListener('pagehide',()=>{stopCamera();flushReports();});
 new ResizeObserver(resize).observe(canvas);
 resize();renderMission();showModal('welcome');updateStartMenu();requestAnimationFrame(nextFrame);
 </script>

@@ -1,0 +1,91 @@
+<style>
+  .treasure-metrics,.treasure-students{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:16px 0}
+  .treasure-metrics>div,.treasure-students>a{border:1px solid #d6e3df;border-radius:12px;padding:14px;background:#f8fbfa}
+  .treasure-metrics strong{display:block;font-size:1.65rem;color:#1d6255;font-variant-numeric:tabular-nums}
+  .treasure-students>a{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit}
+  .treasure-students>a:hover{border-color:#1d6255}
+  .treasure-students strong{color:#225c51}
+  .treasure-result{display:inline-block;padding:4px 9px;border-radius:7px;background:#e9edf0;color:#374151;font-weight:700}
+  .treasure-result.win{color:#155e40;background:#d7f3e3}
+  .treasure-result.playing{color:#845000;background:#fff0cd}
+  .treasure-records{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px}
+  .treasure-round{border:1px solid #d6e3df;border-radius:12px;padding:14px}
+  .treasure-round h3{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+  .treasure-round dl{display:grid;grid-template-columns:80px minmax(0,1fr);gap:6px 8px;margin:8px 0}
+  .treasure-round dt{color:#536563}.treasure-round dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .treasure-round progress{width:100%;accent-color:#22684e;margin:4px 0}
+</style>
+<nav class="seat-filter" aria-label="練習類別">
+  <a href="{{ url_for('admin', seat=seat) }}">L5 聽說讀寫</a>
+  <a href="{{ url_for('admin', mode='lesson6', seat=seat) }}">L6 聽說讀寫</a>
+  <a href="{{ url_for('admin', mode='sentences', seat=seat) }}">句型練習</a>
+  <a href="{{ url_for('admin', mode='mixed', seat=seat) }}">綜合測驗</a>
+  <a href="{{ url_for('admin', mode='random', seat=seat) }}">隨機測驗</a>
+  <a href="{{ url_for('admin', mode='rewards', seat=seat) }}">兌獎券</a>
+  <a href="{{ url_for('admin', mode='treasure', seat=seat) }}" aria-current="true">尋寶遊戲紀錄</a>
+  <a href="{{ url_for('admin_weekly', seat=seat if seat != test_seat else None) }}">每週學習分析</a>
+</nav>
+<section class="panel">
+  <h2>尋寶遊戲紀錄</h2>
+  <p class="muted">顯示啟用紀錄功能後回傳的遊戲狀況。時間為臺灣時間；學生如離線，紀錄可能稍後補傳。教師測試不列入全班統計。</p>
+  <nav class="seat-filter" aria-label="依座號篩選">
+    <a href="{{ url_for('admin', mode='treasure') }}"{% if seat is none %} aria-current="true"{% endif %}>全班</a>
+    {% for number in range(1, student_limit + 1) %}
+      <a href="{{ url_for('admin', mode='treasure', seat=number) }}"{% if seat == number %} aria-current="true"{% endif %}>{{ number }} 號 <small>{{ totals.get(number, {}).get('played', 0) }} 局</small></a>
+    {% endfor %}
+    <a href="{{ url_for('admin', mode='treasure', seat=test_seat) }}"{% if seat == test_seat %} aria-current="true"{% endif %}>{{ test_seat }} 號教師測試</a>
+  </nav>
+  <h3>{{ '全班' if seat is none else (seat ~ ' 號' ~ ('教師測試' if seat == test_seat else '')) }}遊玩統計</h3>
+  <div class="treasure-metrics">
+    <div>已遊玩座號<strong>{{ treasure_summary.students }}{% if seat is none %}/{{ student_limit }}{% endif %}</strong></div>
+    <div>累計遊玩<strong>{{ treasure_summary.played }} 局</strong></div>
+    <div>成功通關<strong>{{ treasure_summary.wins }} 局</strong></div>
+    <div>通關率<strong>{{ (treasure_summary.rate|string ~ '%') if treasure_summary.rate is not none else '—' }}</strong><small>以已回傳結束的局數計算</small></div>
+    <div>尚未回傳結束<strong>{{ treasure_summary.unfinished }} 局</strong></div>
+  </div>
+  <a class="secondary button-link" href="{{ url_for('admin', mode='treasure', seat=seat, page=page) }}">更新紀錄</a>
+</section>
+{% if seat is none %}
+<section class="panel">
+  <h2>各座號遊玩狀況</h2>
+  <div class="treasure-students">
+  {% for number in range(1, student_limit + 1) %}
+    {% set total = totals.get(number) %}{% set recent = latest.get(number) %}
+    <a href="{{ url_for('admin', mode='treasure', seat=number) }}">
+      <strong>{{ number }} 號</strong>
+      {% if recent %}
+      <span>遊玩 {{ total.played }} 局・通關 {{ total.wins }} 局</span>
+      <span>最近：{{ recent.found }}/5 件・{{ recent.label }}</span>
+      <small>{{ recent.started }}</small>
+      {% else %}<span class="muted">尚無回傳紀錄</span>{% endif %}
+    </a>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+<section class="panel">
+  <h2>每局遊玩明細</h2>
+  <div class="treasure-records">
+  {% for round in rows %}
+    <article class="treasure-round">
+      <h3>{{ round.seat }} 號{% if round.seat == test_seat %}教師測試{% endif %}<span class="treasure-result {{ round.status }}">{{ round.label }}</span></h3>
+      <strong>已找到 {{ round.found }} / 5 件寶物</strong>
+      <progress value="{{ round.found }}" max="5" aria-label="尋寶進度"></progress>
+      <dl>
+        <dt>答錯次數</dt><dd>{{ round.wrong if round.wrong is not none else '未記錄' }}</dd>
+        <dt>開始時間</dt><dd>{{ round.started }}</dd>
+        <dt>結束時間</dt><dd>{{ round.ended or '尚未回傳' }}</dd>
+        <dt>最後進度</dt><dd>{{ round.last_update }}</dd>
+        <dt>{{ '遊玩時間' if round.ended else '已記錄時間' }}</dt><dd>{{ round.duration }}</dd>
+      </dl>
+    </article>
+  {% else %}
+    <p class="muted">目前沒有尋寶遊戲紀錄。學生開始遊玩後，進度會陸續顯示於此。</p>
+  {% endfor %}
+  </div>
+  <nav class="pagination" aria-label="紀錄分頁">
+    {% if page > 1 %}<a href="{{ url_for('admin', mode='treasure', seat=seat, page=page-1) }}">上一頁</a>{% endif %}
+    <span>第 {{ page }} 頁</span>
+    {% if has_next %}<a href="{{ url_for('admin', mode='treasure', seat=seat, page=page+1) }}">下一頁</a>{% endif %}
+  </nav>
+</section>

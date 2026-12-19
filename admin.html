@@ -70,6 +70,8 @@
         <p class="status" role="status">ChatGPT 登入尚待啟用。</p>
         {% endif %}
       </section>
+    {% elif mode == 'treasure' %}
+      {% include 'admin_treasure.html' %}
     {% elif mode == 'rewards' %}
       <nav class="seat-filter" aria-label="練習類別">
         <a href="{{ url_for('admin', seat=seat) }}">L5 聽說讀寫</a>
@@ -78,6 +80,7 @@
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}">綜合測驗</a>
         <a href="{{ url_for('admin', mode='random', seat=seat) }}"{% if mode == 'random' %} aria-current="true"{% endif %}>隨機測驗</a>
         <a href="{{ url_for('admin', mode='rewards', seat=seat) }}" aria-current="true">兌獎券</a>
+        <a href="{{ url_for('admin', mode='treasure', seat=seat) }}">尋寶遊戲紀錄</a>
         <a href="{{ url_for('admin_weekly', seat=seat if seat != test_seat else None) }}">每週學習分析</a>
       </nav>
       <section class="panel">
@@ -143,6 +146,7 @@
         <a href="{{ url_for('admin', mode='mixed', seat=seat) }}"{% if mode == 'mixed' %} aria-current="true"{% endif %}>綜合測驗</a>
         <a href="{{ url_for('admin', mode='random', seat=seat) }}"{% if mode == 'random' %} aria-current="true"{% endif %}>隨機測驗</a>
         <a href="{{ url_for('admin', mode='rewards', seat=seat) }}">兌獎券</a>
+        <a href="{{ url_for('admin', mode='treasure', seat=seat) }}">尋寶遊戲紀錄</a>
         <a href="{{ url_for('admin_weekly', seat=seat) }}">每週學習分析</a>
       </nav>
       {% if class_summary %}{% include 'admin_overview.html' %}{% endif %}
