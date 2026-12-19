@@ -6,6 +6,12 @@
 .panel{padding:15px;display:grid;gap:14px}.guide{display:flex;gap:10px;align-items:center}.guide img{width:53px;height:53px;object-fit:cover;object-position:50% 5%;border-radius:13px;background:#294942}.guide strong{display:block}.guide small,.muted{color:var(--mute);font-size:.8rem}.stepper{display:flex;gap:7px}.stepper i{height:5px;flex:1;border-radius:10px;background:#39504d}.stepper i.done{background:var(--mint)}.stepper i.active{background:var(--gold)}.clue{background:#203332;border:1px solid #354c47;border-radius:13px;padding:12px;display:grid;gap:7px}.clue h2{font-size:1.2rem}.clue [lang=en]{font-size:1.08rem;font-weight:690;color:#f3e9ca;line-height:1.43}.actions>*{flex:1}.status{min-height:1.6em;color:#c0dad2;font-size:.85rem}.status.err{color:#ffb7a8}.small{font-size:.8rem;color:var(--mute);line-height:1.55}
 .overlay{position:absolute;inset:0;display:grid;place-items:center;padding:12px;background:#0c19166b;overflow:auto}.overlay .card{width:min(390px,100%);max-height:100%;overflow:auto;background:#142622f5;border:1px solid #648178;border-radius:17px;padding:clamp(14px,3vw,22px);box-shadow:0 15px 55px #101c17aa}.overlay h2{font-size:1.55rem;color:var(--gold);margin-bottom:8px}.overlay p{margin:5px 0 11px}.start-form{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.start-form label{display:grid;gap:4px;font-size:.82rem}.options{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:9px}.options button{overflow-wrap:anywhere}.outline{background:transparent}
 @media(max-width:820px){.layout{grid-template-columns:1fr}.top{margin-bottom:10px}.shell{padding-top:12px}.view{height:clamp(310px,55dvh,610px)}.panel{gap:9px}.guide img{width:39px;height:39px}.map{bottom:9px;right:9px}#map{width:72px;height:80px}.near{bottom:63px}.bar button{padding-inline:8px}.clue{gap:4px}}@media(max-width:390px){.bar{padding:6px}.counters{gap:7px}.bar button{font-size:.76rem}.view{height:clamp(305px,51dvh,500px)}.touch button{min-width:39px}}
+#world{cursor:crosshair}
+.touch{display:grid;grid-template-columns:repeat(3,44px);grid-template-areas:". up ." "left down right";gap:4px}
+.touch button{touch-action:none;user-select:none;min-height:44px;font-size:1.13rem}
+.touch button[data-move=forward]{grid-area:up}.touch button[data-move=left]{grid-area:left}
+.touch button[data-move=back]{grid-area:down}.touch button[data-move=right]{grid-area:right}
+@media(max-width:540px){.near{bottom:107px}}
 </style>
 <div class="shell">
 <header class="top"><div class="title"><span class="mark" aria-hidden="true">✦</span><div><div class="eyebrow">Jones's classroom quest</div><h1>教室英文尋寶</h1></div></div><a class="chip" href="/">回網站首頁</a></header>
@@ -18,7 +24,12 @@
 <video id="camera" class="camera" autoplay playsinline muted hidden></video><canvas id="world" aria-label="可移動的 3D 教室"></canvas>
 <div class="cross" id="cross" hidden></div><div class="spot" id="zone">教室入口</div>
 <p class="scene-clue" id="scene-clue" lang="en" hidden></p><div class="map" aria-hidden="true"><canvas id="map" width="222" height="238"></canvas></div>
-<div class="touch" id="touch" hidden><button data-move="left" aria-label="左轉">↶</button><button data-move="forward" aria-label="前進">↑</button><button data-move="back" aria-label="後退">↓</button><button data-move="right" aria-label="右轉">↷</button></div>
+<div class="touch" id="touch" role="group" aria-label="移動方向" hidden>
+<button data-move="forward" aria-label="向前走">↑</button>
+<button data-move="left" aria-label="向左走">←</button>
+<button data-move="back" aria-label="向後走">↓</button>
+<button data-move="right" aria-label="向右走">→</button>
+</div>
 <button class="near" id="inspect" hidden>查看寶物</button>
 <div class="overlay" id="overlay">
 <section class="card" id="welcome"><div class="eyebrow">English treasure hunt</div><h2>Jones 老師的尋寶任務</h2><p>跟著英文線索找 5 件寶物。題目取自 115 學年度國一康軒英語 L5、L6，30 題輪替。每局 7 分鐘，遊玩不限次數。</p>
@@ -26,7 +37,7 @@
 <section class="card" id="puzzle" hidden role="dialog" aria-modal="true" aria-labelledby="puzzle-title"><div class="eyebrow" id="puzzle-lesson" lang="en">Lesson 5</div><h2 id="puzzle-title">解開寶物</h2><p id="question" lang="en"></p><div class="options" id="choices"></div><p class="status" id="answer" aria-live="polite"></p><button id="close" class="outline">回到教室</button></section>
 <section class="card" id="result" hidden><h2 id="result-title"></h2><p id="result-summary"></p><button class="primary" id="again">返回選單</button></section>
 </div></div>
-<div class="foot" id="foot">鍵盤 W／S 移動、A／D 轉向，或使用畫面按鈕。拖曳可改變視線。</div>
+<div class="foot" id="foot">點地板就走，點寶物自動走近。拖曳轉視角，也可用方向鍵或 WASD 移動。</div>
 </section>
 <aside class="panel" aria-label="任務手冊">
 <div class="guide"><img id="jones" alt="Jones 老師"><div><strong>Jones 老師</strong><small>尋寶嚮導</small></div></div>
@@ -78,6 +89,7 @@ function desk(x,z) {
   block(x,z,2.66,.65);
 }
 function chair(x,z) {
+  block(x,z,.48,.48);
   box(x,.48,z,.48,.09,.45,'#efb923');
   box(x,.56,z-.2,.48,.44,.085,'#e8aa19');
   for(const dx of [-.18,.18]) for(const dz of [-.16,.16]) box(x+dx,0,z+dz,.062,.48,.062,'#e9e4d6');
@@ -282,24 +294,153 @@ function draw(now) {
     const p=cameraSpace([target.x,target.y+.16,target.z]);
     if(p[2]>.19)depth.push({z:p[2]-.22,draw:()=>markerDraw(key,target,screen(p),now)});
   }
+  if(walking){
+    const {x,z}=walking.goal;
+    const p=cameraSpace([x,.04,z]);
+    if(p[2]>.26){
+      const [sx,sy,distance]=screen(p);
+      const radius=clamp(projection*.16/distance,6,31);
+      background.push({z:0,draw:()=>{
+        context.beginPath();context.ellipse(sx,sy,radius,radius*.42,0,0,Math.PI*2);
+        context.strokeStyle='#b5ffe6';context.lineWidth=2.5;context.stroke();
+      }});
+    }
+  }
   for(const layer of [background,depth]){
     layer.sort((a,b)=>b.z-a.z);
     for(const item of layer)item.draw();
   }
   miniMap();
 }
-function move(kind,dt) {
-  if(kind==='left'||kind==='right'){
-    player.yaw+=(kind==='left'?-1:1)*1.85*dt;
-    return;
-  }
-  const distance=(kind==='forward'?1:-1)*2.8*dt;
-  const x=clamp(player.x+Math.sin(player.yaw)*distance,room.left+.18,room.right-.18);
-  const z=clamp(player.z+Math.cos(player.yaw)*distance,.22,10.52);
-  const free=(cx,cz)=>!obstacles.some(o=>Math.abs(o.x-cx)<o.w/2+.13&&Math.abs(o.z-cz)<o.d/2+.13);
-  if(free(x,player.z))player.x=x;
-  if(free(player.x,z))player.z=z;
+const walkBounds={left:room.left+.18,right:room.right-.18,near:.22,far:10.52};
+const clearance=.16;
+let walking=null;
+
+function walkable({x,z}) {
+  return x>=walkBounds.left&&x<=walkBounds.right&&z>=walkBounds.near&&z<=walkBounds.far
+    &&obstacles.every(o=>Math.abs(o.x-x)>=o.w/2+clearance||Math.abs(o.z-z)>=o.d/2+clearance);
 }
+
+function crossesObstacle(from,to,o) {
+  // Clip the travel segment against the rectangle expanded by the player's clearance.
+  let enter=0,leave=1;
+  for(const [start,end,center,half] of [[from.x,to.x,o.x,o.w/2],[from.z,to.z,o.z,o.d/2]]){
+    const delta=end-start;
+    const low=center-half-clearance, high=center+half+clearance;
+    if(Math.abs(delta)<1e-8){
+      if(start<low||start>high)return false;
+      continue;
+    }
+    const a=(low-start)/delta,b=(high-start)/delta;
+    enter=Math.max(enter,Math.min(a,b));
+    leave=Math.min(leave,Math.max(a,b));
+    if(enter>leave)return false;
+  }
+  return true;
+}
+const distanceBetween=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const canWalk=(a,b)=>!obstacles.some(o=>crossesObstacle(a,b,o));
+
+function routeFor(destination,treasure) {
+  const approach=treasure?[.7,1.25,1.7]:[.24,.48,.8];
+  const possible=[{x:destination.x,z:destination.z}];
+  for(const radius of approach)for(let i=0;i<8;i++){
+    const angle=i*Math.PI/4;
+    possible.push({x:destination.x+radius*Math.cos(angle),z:destination.z+radius*Math.sin(angle)});
+  }
+  const finalPoints=possible.filter(walkable);
+  if(!finalPoints.length)return null;
+  if(!treasure&&walkable(destination)&&canWalk(player,destination))return [destination];
+
+  // The corners of the classroom furniture provide a small graph of safe turns.
+  const corners=obstacles.flatMap(o=>[-1,1].flatMap(dx=>[-1,1].map(dz=>({
+    x:o.x+dx*(o.w/2+clearance+.045),z:o.z+dz*(o.d/2+clearance+.045),
+  })))).filter(walkable);
+  const from={x:player.x,z:player.z};
+  const points=[from,...corners,...finalPoints];
+  const firstGoal=1+corners.length;
+  const cost=points.map(()=>Infinity), via=points.map(()=>-1), seen=new Set();
+  cost[0]=0;
+  let chosen=-1, best=Infinity;
+  while(true){
+    let node=-1, nearest=Infinity;
+    for(let i=0;i<points.length;i++){
+      if(!seen.has(i)&&cost[i]<nearest){node=i;nearest=cost[i];}
+    }
+    if(node<0||nearest>=best)break;
+    seen.add(node);
+    if(node>=firstGoal){
+      const total=nearest+(treasure?0:4*distanceBetween(points[node],destination));
+      if(total<best){chosen=node;best=total;}
+      continue;
+    }
+    for(let i=1;i<points.length;i++){
+      if(seen.has(i))continue;
+      const candidate=nearest+distanceBetween(points[node],points[i]);
+      if(candidate<cost[i]&&canWalk(points[node],points[i])){cost[i]=candidate;via[i]=node;}
+    }
+  }
+  if(chosen<0)return null;
+  const path=[];
+  for(let i=chosen;i>0;i=via[i])path.push(points[i]);
+  return path.reverse();
+}
+
+function floorAt(px,py) {
+  const right=(px-width/2)/projection;
+  const up=(height/2-py)/projection;
+  const down=Math.sin(camera.pitch)-up*Math.cos(camera.pitch);
+  if(down<=0)return null;
+  const length=camera.y/down;
+  const ahead=Math.cos(camera.pitch)+up*Math.sin(camera.pitch);
+  const x=camera.x+length*(right*Math.cos(camera.yaw)+ahead*Math.sin(camera.yaw));
+  const z=camera.z+length*(ahead*Math.cos(camera.yaw)-right*Math.sin(camera.yaw));
+  if(x<room.left||x>room.right||z<room.near||z>room.far)return null;
+  return {x:clamp(x,walkBounds.left,walkBounds.right),z:clamp(z,walkBounds.near,walkBounds.far)};
+}
+
+function startWalk(point,key) {
+  if(key&&closeEnough(key)){walking=null;explore(key);return;}
+  const path=routeFor(point,Boolean(key));
+  if(!path){showStatus('這裡走不到，請點附近的走道。',true);return;}
+  walking={path,key,goal:path.at(-1)};
+  showStatus(key?'正在走向寶物…':'正在走向你點的位置…');
+}
+
+function followWalk(dt) {
+  const {path,key}=walking;
+  let step=dt*4;
+  while(path.length){
+    const next=path[0];
+    const length=distanceBetween(player,next);
+    if(length>step){
+      player.x+=(next.x-player.x)*step/length;
+      player.z+=(next.z-player.z)*step/length;
+      return;
+    }
+    player.x=next.x;player.z=next.z;
+    step-=length;
+    path.shift();
+  }
+  walking=null;
+  if(key)explore(key);
+  else showStatus('已到達。可以再點地板或直接點寶物。');
+}
+
+function move(keys,dt) {
+  walking=null;
+  const turn=Number(keys.has('turnRight'))-Number(keys.has('turnLeft'));
+  player.yaw+=turn*1.85*dt;
+  if(turn&&stream)baseAlpha=null;
+  const forward=Number(keys.has('forward'))-Number(keys.has('back'));
+  const right=Number(keys.has('right'))-Number(keys.has('left'));
+  const speed=3.2*dt/Math.max(1,Math.hypot(forward,right));
+  const x=clamp(player.x+speed*(forward*Math.sin(player.yaw)+right*Math.cos(player.yaw)),walkBounds.left,walkBounds.right);
+  const z=clamp(player.z+speed*(forward*Math.cos(player.yaw)-right*Math.sin(player.yaw)),walkBounds.near,walkBounds.far);
+  if(walkable({x,z:player.z}))player.x=x;
+  if(walkable({x:player.x,z}))player.z=z;
+}
+
 function closeEnough(key) {
   const t=targets[key];return Math.hypot(player.x-t.x,player.z-t.z)<2.0;
 }
@@ -487,6 +628,7 @@ function actionLock(fn) {
 }
 function showModal(name) {
   modal=name;
+  walking=null;
   held.clear();
   $('overlay').hidden=!name;
   for(const id of ['welcome','puzzle','result'])$(id).hidden=id!==name;
@@ -554,7 +696,7 @@ async function begin() {
       lastNearby=null;
       showModal(null);
       renderMission();
-      showStatus('讀完英文線索，靠近寶物後點它，或按「查看寶物」。');
+      showStatus('看英文線索，直接點寶物，角色會走近查看。');
       $('read').focus({preventScroll:true});
     });
   } finally {saving=false;updateStartMenu();}
@@ -648,8 +790,8 @@ function stopCamera() {
 function cameraButtons() {
   for(const value of ['first','third'])$(value).setAttribute('aria-pressed',String(value===mode));
   $('ar').setAttribute('aria-pressed',String(Boolean(stream)));
-  $('foot').textContent=stream?'相機畫面疊加寶物。可轉動手機或拖曳、用按鈕移動。請在原地操作。'
-    :'鍵盤 W／S 移動、A／D 轉向，或使用畫面按鈕。拖曳可改變視線。';
+  $('foot').textContent=stream?'點寶物就會自動走近，也可用方向按鈕。請留在原地操作。'
+    :'點地板就走，點寶物自動走近。拖曳或按 Q／E 轉視角，方向鍵或 WASD 移動。';
 }
 async function enterAR() {
   if(stream){stopCamera();return;}
@@ -679,15 +821,18 @@ async function enterAR() {
 function nextFrame(now) {
   const dt=Math.min(.05,(now-previousTime)/1000);
   previousTime=now;
-  if(session&&!modal)for(const key of held)move(key,dt);
+  if(session&&!modal){
+    if(held.size)move(held,dt);
+    else if(walking)followWalk(dt);
+  }
   draw(now);
   updateTimer();
   if(session&&!modal){
     const options=Object.keys(targets).filter(closeEnough);
-    const key=options.includes(pointerTarget)?pointerTarget:options.sort((a,b)=>
+    const key=options.includes(current()?.target)?current().target:options.includes(pointerTarget)?pointerTarget:options.sort((a,b)=>
       Math.hypot(targets[a].x-player.x,targets[a].z-player.z)-Math.hypot(targets[b].x-player.x,targets[b].z-player.z))[0];
     lastNearby=key;
-    $('inspect').hidden=!key;
+    $('inspect').hidden=!key||Boolean(walking);
     $('zone').textContent=player.z<2.4?'教室入口':player.z>8.4?'黑板前':player.x<-1.2?'左側座位區':player.x>1.2?'右側座位區':'中央走道';
   }
   requestAnimationFrame(nextFrame);
@@ -717,7 +862,7 @@ $('read').addEventListener('click',()=>{
   const sentence=new SpeechSynthesisUtterance(current().clue);
   sentence.lang='en-US';sentence.rate=.88;speechSynthesis.speak(sentence);
 });
-const keys={w:'forward',arrowup:'forward',s:'back',arrowdown:'back',a:'left',arrowleft:'left',d:'right',arrowright:'right'};
+const keys={w:'forward',arrowup:'forward',s:'back',arrowdown:'back',a:'left',arrowleft:'left',d:'right',arrowright:'right',q:'turnLeft',e:'turnRight'};
 window.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&modal==='puzzle'){$('close').click();return;}
   const key=keys[event.key.toLowerCase()];
@@ -728,29 +873,45 @@ window.addEventListener('keyup',event=>held.delete(keys[event.key.toLowerCase()]
 window.addEventListener('blur',()=>held.clear());
 for(const button of document.querySelectorAll('[data-move]')){
   const key=button.dataset.move;
-  button.addEventListener('pointerdown',event=>{button.setPointerCapture(event.pointerId);held.add(key);});
+  button.addEventListener('pointerdown',event=>{
+    button.setPointerCapture(event.pointerId);
+    held.add(key);
+    move(new Set([key]),.055);
+  });
   for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,()=>held.delete(key));
-  button.addEventListener('click',event=>{if(event.detail===0)move(key,.13);});
+  button.addEventListener('click',event=>{if(event.detail===0)move(new Set([key]),.13);});
 }
 canvas.addEventListener('pointerdown',event=>{
-  if(modal)return;
-  drag={x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY};
+  if(modal||drag||event.button!==0)return;
+  drag={id:event.pointerId,x:event.clientX,y:event.clientY,turning:false};
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener('pointermove',event=>{
-  if(!drag)return;
+  if(drag?.id!==event.pointerId)return;
+  if(!drag.turning&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<8)return;
+  drag.turning=true;
   player.yaw+=(event.clientX-drag.x)*.008;
   player.pitch=clamp(player.pitch-(event.clientY-drag.y)*.006,-.45,.62);
   if(stream)baseAlpha=null;
   drag.x=event.clientX;drag.y=event.clientY;
 });
 canvas.addEventListener('pointerup',event=>{
-  if(!drag)return;
-  const r=canvas.getBoundingClientRect();
-  if(Math.hypot(drag.startX-event.clientX,drag.startY-event.clientY)<7)explore(locateObject(event.clientX-r.left,event.clientY-r.top));
+  if(drag?.id!==event.pointerId)return;
+  const tapped=!drag.turning&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<8;
   drag=null;
+  if(!tapped||modal||!session)return;
+  const r=canvas.getBoundingClientRect();
+  const px=event.clientX-r.left,py=event.clientY-r.top;
+  const key=locateObject(px,py);
+  if(key)startWalk(targets[key],key);
+  else if(!stream){
+    const floor=floorAt(px,py);
+    if(floor)startWalk(floor);
+  }
 });
-canvas.addEventListener('pointercancel',()=>{drag=null;});
+for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,event=>{
+  if(drag?.id===event.pointerId)drag=null;
+});
 window.addEventListener('storage',event=>{
   if(modal==='welcome'){updateStartMenu();return;}
   if(!session||modal==='result'||event.key!==keyFor(seat))return;
