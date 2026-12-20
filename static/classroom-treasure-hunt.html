@@ -19,7 +19,7 @@
 <section class="main-wrap" aria-label="3D 教室">
 <div class="bar"><div class="buttons" aria-label="切換視角">
 <button id="first" aria-pressed="true">第一人稱</button><button id="third" aria-pressed="false">第三人稱</button><button id="ar" aria-pressed="false">相機 AR</button>
-</div><div class="counters"><span id="progress">寶物 0 / 5</span><time class="time" id="timer">07:00</time></div></div>
+</div><div class="counters"><span id="progress">寶物 0 / 5</span><time class="time" id="timer">04:00</time></div></div>
 <div class="view" id="view">
 <video id="camera" class="camera" autoplay playsinline muted hidden></video><canvas id="world" aria-label="可移動的 3D 教室"></canvas>
 <div class="cross" id="cross" hidden></div><div class="spot" id="zone">教室入口</div>
@@ -32,7 +32,7 @@
 </div>
 <button class="near" id="inspect" hidden>查看寶物</button>
 <div class="overlay" id="overlay">
-<section class="card" id="welcome"><div class="eyebrow">English treasure hunt</div><h2>Jones 老師的尋寶任務</h2><p>跟著英文線索找 5 件寶物。題目取自 115 學年度國一康軒英語 L5、L6，30 題輪替。每局 7 分鐘，遊玩不限次數。每個座號首次通關可直接領取 1 張兌獎券。</p>
+<section class="card" id="welcome"><div class="eyebrow">English treasure hunt</div><h2>Jones 老師的尋寶任務</h2><p>跟著英文線索找 5 件寶物。題目取自 115 學年度國一康軒英語 L5、L6，30 題輪替。每局 4 分鐘，遊玩不限次數。每個座號首次通關可直接領取 1 張兌獎券。</p>
 <div class="start-form"><label>選擇座號<select id="seat"></select></label><button class="primary" id="start">開始尋寶</button></div><p class="small" id="quota" aria-live="polite"></p></section>
 <section class="card" id="puzzle" hidden role="dialog" aria-modal="true" aria-labelledby="puzzle-title"><div class="eyebrow" id="puzzle-lesson" lang="en">Lesson 5</div><h2 id="puzzle-title">解開寶物</h2><p id="question" lang="en"></p><div class="options" id="choices"></div><p class="status" id="answer" aria-live="polite"></p><button id="close" class="outline">回到教室</button></section>
 <section class="card" id="result" hidden><h2 id="result-title"></h2><p id="result-summary"></p><p class="status" id="treasure-ticket" role="status" hidden></p><button class="primary" id="again">返回選單</button></section>
@@ -503,7 +503,7 @@ const routes = [
 const tasks = routes.flat().map(([lesson,target,clue,question,right,wrong])=>({lesson,target,clue,question,right,wrong}));
 
 const roundSize=5;
-const roundSeconds=420;
+const roundSeconds=240;
 const prefix='jones-classroom-quest-v2:';
 let session=null;
 let seat=null;
@@ -539,9 +539,10 @@ let reportBusy=false;
 let reportAgain=false;
 function queueReport(status='playing') {
   if(!session||seat===null)return;
-  const started=session.deadline-roundSeconds*1000;
-  const packet={seat,round_id:session.id,started_ms:started,
-    elapsed_ms:status==='timeout'?roundSeconds*1000:Math.max(0,Math.min(roundSeconds*1000,Date.now()-started)),
+  const started=Number(session.id.split('-',1)[0]);
+  const duration=session.deadline-started;
+  const packet={seat,round_id:session.id,started_ms:started,duration_ms:duration,
+    elapsed_ms:status==='timeout'?duration:Math.max(0,Math.min(duration,Date.now()-started)),
     found:session.found.length,wrong:Number.isInteger(session.wrong)?session.wrong:null,status};
   if(status==='win'&&Array.isArray(session.answers))packet.answers=session.answers;
   const key=reportPrefix+seat+':'+session.id;
