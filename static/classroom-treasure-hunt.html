@@ -32,10 +32,10 @@
 </div>
 <button class="near" id="inspect" hidden>查看寶物</button>
 <div class="overlay" id="overlay">
-<section class="card" id="welcome"><div class="eyebrow">English treasure hunt</div><h2>Jones 老師的尋寶任務</h2><p>跟著英文線索找 5 件寶物。題目取自 115 學年度國一康軒英語 L5、L6，30 題輪替。每局 7 分鐘，遊玩不限次數。</p>
+<section class="card" id="welcome"><div class="eyebrow">English treasure hunt</div><h2>Jones 老師的尋寶任務</h2><p>跟著英文線索找 5 件寶物。題目取自 115 學年度國一康軒英語 L5、L6，30 題輪替。每局 7 分鐘，遊玩不限次數。每個座號首次通關可直接領取 1 張兌獎券。</p>
 <div class="start-form"><label>選擇座號<select id="seat"></select></label><button class="primary" id="start">開始尋寶</button></div><p class="small" id="quota" aria-live="polite"></p></section>
 <section class="card" id="puzzle" hidden role="dialog" aria-modal="true" aria-labelledby="puzzle-title"><div class="eyebrow" id="puzzle-lesson" lang="en">Lesson 5</div><h2 id="puzzle-title">解開寶物</h2><p id="question" lang="en"></p><div class="options" id="choices"></div><p class="status" id="answer" aria-live="polite"></p><button id="close" class="outline">回到教室</button></section>
-<section class="card" id="result" hidden><h2 id="result-title"></h2><p id="result-summary"></p><button class="primary" id="again">返回選單</button></section>
+<section class="card" id="result" hidden><h2 id="result-title"></h2><p id="result-summary"></p><p class="status" id="treasure-ticket" role="status" hidden></p><button class="primary" id="again">返回選單</button></section>
 </div></div>
 <div class="foot" id="foot">點地板就走，點寶物自動走近。拖曳轉視角，也可用方向鍵或 WASD 移動。</div>
 </section>
@@ -543,6 +543,7 @@ function queueReport(status='playing') {
   const packet={seat,round_id:session.id,started_ms:started,
     elapsed_ms:status==='timeout'?roundSeconds*1000:Math.max(0,Math.min(roundSeconds*1000,Date.now()-started)),
     found:session.found.length,wrong:Number.isInteger(session.wrong)?session.wrong:null,status};
+  if(status==='win'&&Array.isArray(session.answers))packet.answers=session.answers;
   const key=reportPrefix+seat+':'+session.id;
   let stored=null;
   try{stored=localStorage.getItem(key);}catch{}
@@ -581,7 +582,19 @@ async function flushReports(){
         const response=await fetch('/treasure/record',{method:'POST',
           headers:{'Content-Type':'application/json'},body:raw,keepalive:true,
           ...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(10000)}:{})});
-        if(!response.ok||!(await response.json()).ok)continue;
+        if(!response.ok)continue;
+        const result=await response.json();
+        if(!result.ok)continue;
+        const completedKey=session&&reportPrefix+seat+':'+session.id;
+        if(modal==='result'&&key===completedKey&&result.ticket_status){
+          const notices={
+            issued:'已獲得 1 張「教室英文尋寶」兌獎券！',
+            already_issued:'這個座號已領過尋寶兌獎券，每人限領一次。',
+            redeemed:'這個座號的尋寶兌獎券已核銷，每人限領一次。',
+            not_verified:'這局沒有新版逐題作答紀錄，請開啟新一局再挑戰領券。',
+          };
+          $('treasure-ticket').textContent=notices[result.ticket_status]??'';
+        }
         if(reportMemory.get(key)===raw)reportMemory.delete(key);
         try{if(localStorage.getItem(key)===raw)localStorage.removeItem(key);}catch{}
       }catch{}
@@ -684,10 +697,11 @@ async function begin() {
       if(data.active?.deadline>now)session=data.active;
       else {
         const [order,...pending]=data.pending.length?data.pending:nextCycle(data.previous);
-        const active={id:String(now)+'-'+Math.random().toString(36).slice(2,7),deadline:now+roundSeconds*1000,order,found:[],wrong:0};
+        const active={id:String(now)+'-'+Math.random().toString(36).slice(2,7),deadline:now+roundSeconds*1000,order,found:[],wrong:0,answers:[]};
         if(save(selected,{pending,previous:order,active}))session=active;
       }
       if(!session)return;
+      if(!session.found.length&&!Array.isArray(session.answers))session.answers=[];
       seat=selected;
       if(session.found.length===roundSize){complete('win');return;}
       queueReport();
@@ -712,7 +726,10 @@ function updateSaved(active) {
 }
 function complete(reason) {
   if(!session||modal==='result')return;
-  if(updateSaved(null))queueReport(reason);
+  const saved=updateSaved(null);
+  $('treasure-ticket').hidden=reason!=='win';
+  $('treasure-ticket').textContent=saved?'正在確認兌獎券…':'本局已在其他分頁處理。';
+  if(saved)queueReport(reason);
   stopCamera();
   if('speechSynthesis' in window)speechSynthesis.cancel();
   $('result-title').textContent=reason==='win'?'尋寶成功！':reason==='timeout'?'時間到！':'本局已結束';
@@ -754,9 +771,11 @@ function explore(key) {
         button.disabled=true;
         return;
       }
+      if(Array.isArray(session.answers))session.answers.push([session.order[session.found.length],choice]);
       session.found.push(key);
       if(!updateSaved(session)){
         session.found.pop();
+        if(Array.isArray(session.answers))session.answers.pop();
         $('answer').textContent='這局無法儲存，可能已在另一個分頁結束。';
         return;
       }

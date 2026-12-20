@@ -1,13 +1,44 @@
 """Treasure hunt round snapshots and teacher-only reports."""
+import json
 import re
 import time
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 ROUND_MS = 420_000
 ROUND_SIZE = 5
 TAIPEI = ZoneInfo('Asia/Taipei')
 STATES = {'playing', 'win', 'timeout', 'quit'}
+ANSWER_KEY = json.loads(Path(__file__).with_name('treasure_answers.json').read_text(encoding='utf-8'))
+
+
+def verified_win(data, values):
+    if values[6] != 'win':
+        return False
+    answers = data.get('answers')
+    if not isinstance(answers, list) or len(answers) != ROUND_SIZE:
+        return False
+    targets, lessons = set(), set()
+    for entry in answers:
+        if not isinstance(entry, list) or len(entry) != 2:
+            return False
+        index, answer = entry
+        if type(index) is not int or not 0 <= index < len(ANSWER_KEY):
+            return False
+        lesson, target, expected = ANSWER_KEY[index]
+        if answer != expected or target in targets:
+            return False
+        targets.add(target)
+        lessons.add(lesson)
+    return lessons == {5, 6}
+
+
+def is_saved_win(connection, seat, round_id):
+    return connection.execute(
+        "SELECT 1 FROM treasure_rounds WHERE seat=? AND round_id=? AND status='win'",
+        (seat, round_id),
+    ).fetchone() is not None
 
 
 def create_tables(connection):

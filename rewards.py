@@ -14,12 +14,14 @@ UNLOCK_SCORE = 80
 STEP_MS = 700
 HOLE_COUNT = 9
 MIXED_STAGE = 'mixed:all'
+TREASURE_STAGE = 'treasure:all'
 ROUND_COUNT = (PLAY_SECONDS * 1000 + STEP_MS - 1) // STEP_MS
 STAGE_LABELS = {
     **{f'skills:{stage}': label for stage, label in SKILLS.items()},
     **{f'skills6:{stage}': 'L6 ' + label for stage, label in SKILLS.items()},
     **{f'sentences:{index}': label for index, label in enumerate(STAGE_NAMES)},
     MIXED_STAGE: '綜合測驗',
+    TREASURE_STAGE: '教室英文尋寶',
     'random:all': '隨機測驗',
 }
 
@@ -77,7 +79,7 @@ def eligible_attempt(db, data, reset_id, cutoff, test_seat, skill_size):
     if not token(source) or not isinstance(stage, str):
         return None
     key = f'{category}:{stage}'
-    if key not in STAGE_LABELS:
+    if key == TREASURE_STAGE or key not in STAGE_LABELS:
         return None
     if category in ('skills', 'skills6'):
         lesson = 6 if category == 'skills6' else 5
@@ -197,13 +199,29 @@ def record_hit(db, game, turn, hole, arrival):
     return True
 
 
-def award_ticket(db, game, earned=None):
+def issue_ticket(db, seat, stage, game_id, earned=None):
     db.execute(
         'INSERT OR IGNORE INTO reward_tickets(seat, stage, game_id, earned) '
         'SELECT ?,?,?,COALESCE(?, CURRENT_TIMESTAMP) WHERE NOT EXISTS '
         '(SELECT 1 FROM reward_tickets WHERE seat=? AND stage=?)',
-        (game['seat'], game['stage'], game['id'], earned, game['seat'], game['stage']),
+        (seat, stage, game_id, earned, seat, stage),
     )
+
+
+def award_treasure_ticket(db, seat, round_id):
+    game_id = f'treasure:{seat}:{round_id}'
+    issue_ticket(db, seat, TREASURE_STAGE, game_id)
+    ticket = db.execute(
+        'SELECT game_id, gift_id FROM reward_tickets WHERE seat=? AND stage=?',
+        (seat, TREASURE_STAGE),
+    ).fetchone()
+    if ticket['gift_id'] is not None:
+        return 'redeemed'
+    return 'issued' if ticket['game_id'] == game_id else 'already_issued'
+
+
+def award_ticket(db, game, earned=None):
+    issue_ticket(db, game['seat'], game['stage'], game['id'], earned)
     db.execute('UPDATE reward_games SET earned=1 WHERE id=? '
                'AND EXISTS (SELECT 1 FROM reward_tickets WHERE game_id=?)', (game['id'], game['id']))
 

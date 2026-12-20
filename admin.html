@@ -85,7 +85,7 @@
       </nav>
       <section class="panel">
         <h2>打地鼠兌獎紀錄</h2>
-        <p>每份小禮物需用 {{ ticket_goal }} 個不同區塊的兌獎券，其中一張須為「綜合測驗」。每個座號每區塊限領一張。打地鼠達 {{ hit_goal }} 分（含）即可領取尚未領過的區塊券。</p>
+        <p>每份小禮物需用 {{ ticket_goal }} 個不同區塊的兌獎券，其中一張須為「綜合測驗」。每個座號每區塊限領一張。打地鼠達 {{ hit_goal }} 分（含）即可領取尚未領過的區塊券。教室英文尋寶首次通關可直接領一張尋寶券。</p>
         {% if seat == test_seat %}<p class="muted">13 號為教師測試，可核對發券結果，不列入學生兌獎。</p>{% endif %}
         {% if redeemed == '1' %}<p role="status">已完成兌換並核銷 {{ ticket_goal }} 張兌獎券。</p>{% endif %}
         {% if redeemed == '0' %}<p class="status" role="status">尚未符合兌換條件，或這筆兌換已處理。請確認最新紀錄。</p>{% endif %}

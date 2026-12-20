@@ -394,13 +394,22 @@ def admin():
 
 @app.post('/treasure/record')
 def treasure_record():
+    data = request.get_json(silent=True)
     try:
-        values = treasure_records.validate(request.get_json(silent=True), TEACHER_TEST_SEAT, int(time.time() * 1000))
+        values = treasure_records.validate(data, TEACHER_TEST_SEAT, int(time.time() * 1000))
     except ValueError:
         abort(400)
+    ticket_status = None
     with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
         treasure_records.save_round(connection, values)
-    return jsonify({'ok': True})
+        if values[6] == 'win':
+            seat, round_id = values[:2]
+            if treasure_records.verified_win(data, values) and treasure_records.is_saved_win(connection, seat, round_id):
+                ticket_status = rewards.award_treasure_ticket(connection, seat, round_id)
+            else:
+                ticket_status = 'not_verified'
+    return jsonify(ok=True, ticket_status=ticket_status)
 
 
 @app.get('/reward')
