@@ -12,13 +12,60 @@
 .touch button[data-move=forward]{grid-area:up}.touch button[data-move=left]{grid-area:left}
 .touch button[data-move=back]{grid-area:down}.touch button[data-move=right]{grid-area:right}
 @media(max-width:540px){.near{bottom:107px}}
+.landscape-manual,.scene-status{display:none}
+@media (orientation:landscape) and (max-height:550px) {
+  .shell{
+    width:100%;height:100dvh;display:flex;flex-direction:column;
+    padding:max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right))
+      max(4px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  }
+  .top{margin-bottom:4px;gap:8px}
+  .top .eyebrow,.top .mark,.foot{display:none}
+  .top h1{font-size:1rem}
+  .layout{flex:1;min-height:0;position:relative;display:block}
+  .main-wrap{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);border-radius:12px}
+  .bar{padding:3px 6px}
+  .bar button{min-height:44px;padding:4px 8px}
+  .view{height:auto;min-height:0}
+  .landscape-manual{display:inline-block}
+  #mission-manual{
+    display:none;position:absolute;z-index:2;top:52px;right:6px;bottom:auto;
+    width:min(330px,calc(100% - 12px));max-height:calc(100% - 58px);overflow:auto;
+    padding:10px;gap:6px;overscroll-behavior:contain;box-shadow:0 6px 25px #101c17aa;
+  }
+  .layout[data-manual-open="true"] #mission-manual{display:grid}
+  .view .map{top:8px;right:8px;bottom:auto;padding:3px}
+  #map{width:60px;height:65px}
+  .scene-clue{max-width:min(29rem,calc(100% - 94px))}
+  .touch{left:8px;bottom:8px;grid-template-columns:repeat(3,52px)}
+  .touch button,.near{min-height:52px}
+  .near{right:8px;bottom:8px;left:auto;transform:none}
+  .scene-status{
+    display:block;position:absolute;bottom:8px;left:50%;transform:translateX(-50%);
+    max-width:calc(100% - 320px);padding:4px 8px;border-radius:6px;
+    background:#142622eb;color:var(--ink);text-align:center;font-size:.75rem;pointer-events:none;
+  }
+  .scene-status:empty{display:none}
+  .scene-status.err{color:#ffb7a8}
+  .overlay{padding:5px}
+  .overlay .card{width:min(490px,100%);padding:10px 13px}
+  .overlay h2{font-size:1.25rem;margin-bottom:4px}
+  .overlay p{margin:4px 0 7px;line-height:1.4}
+}
+@media (orientation:landscape) and (max-height:550px) and (max-width:550px) {
+  .scene-status{bottom:123px;max-width:calc(100% - 24px)}
+}
+.rotate-tip{display:none}
+@media (orientation:portrait) and (max-width:600px) {
+  .rotate-tip{display:block;color:var(--mint)}
+}
 </style>
 <div class="shell">
 <header class="top"><div class="title"><span class="mark" aria-hidden="true">✦</span><div><div class="eyebrow">Jones's classroom quest</div><h1>教室英文尋寶</h1></div></div><a class="chip" href="/">回網站首頁</a></header>
-<main class="layout">
+<main class="layout" id="layout">
 <section class="main-wrap" aria-label="3D 教室">
 <div class="bar"><div class="buttons" aria-label="切換視角">
-<button id="first" aria-pressed="true">第一人稱</button><button id="third" aria-pressed="false">第三人稱</button><button id="ar" aria-pressed="false">相機 AR</button>
+<button id="first" aria-pressed="true">第一人稱</button><button id="third" aria-pressed="false">第三人稱</button><button id="ar" aria-pressed="false">相機 AR</button><button id="manual-toggle" class="landscape-manual" type="button" aria-expanded="false" aria-controls="mission-manual">任務手冊</button>
 </div><div class="counters"><span id="progress">寶物 0 / 5</span><time class="time" id="timer">04:00</time></div></div>
 <div class="view" id="view">
 <video id="camera" class="camera" autoplay playsinline muted hidden></video><canvas id="world" aria-label="可移動的 3D 教室"></canvas>
@@ -31,15 +78,17 @@
 <button data-move="right" aria-label="向右走">→</button>
 </div>
 <button class="near" id="inspect" hidden>查看寶物</button>
+<p class="scene-status" id="scene-status" aria-hidden="true" hidden></p>
 <div class="overlay" id="overlay">
 <section class="card" id="welcome"><div class="eyebrow">English treasure hunt</div><h2>Jones 老師的尋寶任務</h2><p>跟著英文線索找 5 件寶物。題目取自 115 學年度國一康軒英語 L5、L6，30 題輪替。每局 4 分鐘，遊玩不限次數。每個座號首次通關可直接領取 1 張兌獎券。</p>
+<p class="rotate-tip small">手機橫放可放大教室視野，方便用雙手操作。</p>
 <div class="start-form"><label>選擇座號<select id="seat"></select></label><button class="primary" id="start">開始尋寶</button></div><p class="small" id="quota" aria-live="polite"></p></section>
 <section class="card" id="puzzle" hidden role="dialog" aria-modal="true" aria-labelledby="puzzle-title"><div class="eyebrow" id="puzzle-lesson" lang="en">Lesson 5</div><h2 id="puzzle-title">解開寶物</h2><p id="question" lang="en"></p><div class="options" id="choices"></div><p class="status" id="answer" aria-live="polite"></p><button id="close" class="outline">回到教室</button></section>
 <section class="card" id="result" hidden><h2 id="result-title"></h2><p id="result-summary"></p><p class="status" id="treasure-ticket" role="status" hidden></p><button class="primary" id="again">返回選單</button></section>
 </div></div>
 <div class="foot" id="foot">點地板就走，點寶物自動走近。拖曳轉視角，也可用方向鍵或 WASD 移動。</div>
 </section>
-<aside class="panel" aria-label="任務手冊">
+<aside class="panel" id="mission-manual" aria-label="任務手冊">
 <div class="guide"><img id="jones" alt="Jones 老師"><div><strong>Jones 老師</strong><small>尋寶嚮導</small></div></div>
 <div class="stepper" id="stepper" aria-hidden="true"></div>
 <div class="clue"><div class="eyebrow" id="step-label">任務手冊</div><h2 id="clue-title">從教室入口出發</h2><p id="clue" lang="en">Look around the classroom. Can you find all five treasures?</p></div>
@@ -634,8 +683,15 @@ function nextCycle(previous) {
 }
 function current() {return session?tasks[session.order[session.found.length]]:null;}
 function showStatus(text,error=false) {
-  $('feedback').textContent=text;
-  $('feedback').classList.toggle('err',error);
+  for(const id of ['feedback','scene-status']){
+    $(id).textContent=text;
+    $(id).classList.toggle('err',error);
+  }
+}
+function toggleManual(open){
+  $('layout').dataset.manualOpen=String(open);
+  $('manual-toggle').setAttribute('aria-expanded',String(open));
+  $('manual-toggle').textContent=open?'關閉手冊':'任務手冊';
 }
 function actionLock(fn) {
   return navigator.locks?.request?navigator.locks.request(prefix+$('seat').value,fn):Promise.resolve().then(fn);
@@ -649,7 +705,9 @@ function showModal(name) {
   $('touch').hidden=Boolean(name)||!session;
   $('cross').hidden=Boolean(name)||!session;
   $('scene-clue').hidden=Boolean(name)||!session;
+  $('scene-status').hidden=Boolean(name)||!session;
   $('inspect').hidden=true;
+  toggleManual(false);
 }
 function updateStartMenu() {
   const data=record(Number($('seat').value));
@@ -712,7 +770,7 @@ async function begin() {
       showModal(null);
       renderMission();
       showStatus('看英文線索，直接點寶物，角色會走近查看。');
-      $('read').focus({preventScroll:true});
+      focusSceneControls();
     });
   } finally {saving=false;updateStartMenu();}
 }
@@ -785,7 +843,7 @@ function explore(key) {
       queueReport();
       showModal(null);renderMission();
       showStatus('答對了！Jones 老師已給你下一張線索。');
-      $('read').focus({preventScroll:true});
+      focusSceneControls();
     });
     return button;
   }));
@@ -871,7 +929,8 @@ $('again').addEventListener('click',()=>{
   $('seat').focus();
 });
 $('finish').addEventListener('click',()=>{if(confirm('結束這一局？下次開始會抽出另一組題目。'))complete('quit');});
-$('close').addEventListener('click',()=>{showModal(null);$('read').focus({preventScroll:true});});
+$('close').addEventListener('click',()=>{showModal(null);focusSceneControls();});
+$('manual-toggle').addEventListener('click',()=>toggleManual($('manual-toggle').getAttribute('aria-expanded')!=='true'));
 $('inspect').addEventListener('click',()=>explore(lastNearby));
 for(const value of ['first','third'])$(value).addEventListener('click',()=>{mode=value;cameraButtons();});
 $('ar').addEventListener('click',enterAR);
@@ -891,6 +950,13 @@ window.addEventListener('keydown',event=>{
 });
 window.addEventListener('keyup',event=>held.delete(keys[event.key.toLowerCase()]));
 window.addEventListener('blur',()=>held.clear());
+const compactLandscape=matchMedia('(orientation:landscape) and (max-height:550px)');
+function focusSceneControls(){
+  $(compactLandscape.matches?'manual-toggle':'read').focus({preventScroll:true});
+}
+compactLandscape.addEventListener('change',()=>{
+  held.clear();drag=null;toggleManual(false);
+});
 for(const button of document.querySelectorAll('[data-move]')){
   const key=button.dataset.move;
   button.addEventListener('pointerdown',event=>{
