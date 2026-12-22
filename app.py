@@ -184,14 +184,16 @@ def current_leaderboard():
         connection.execute('BEGIN')
         rankings = weekly_leaderboard(connection, friday, TAIPEI, now,
                                       STUDENT_SEAT_LIMIT, QUESTIONS_PER_STAGE)
-    return rankings, friday, friday + timedelta(days=6)
+    next_friday = friday + timedelta(days=7)
+    period = f'{friday:%Y/%m/%d} 00:00 ～ {next_friday:%Y/%m/%d} 00:00'
+    return rankings, period
 
 
 @app.get('/')
 def home():
-    rankings, friday, thursday = current_leaderboard()
-    return render_template('courses.html', rankings=rankings, week_start=friday,
-                           week_end=thursday, leaderboard_rate=LEADERBOARD_RATE,
+    rankings, period = current_leaderboard()
+    return render_template('courses.html', rankings=rankings, leaderboard_period=period,
+                           leaderboard_rate=LEADERBOARD_RATE,
                            student_seat_limit=STUDENT_SEAT_LIMIT,
                            parent_seat=request.args.get('parent_seat', type=int),
                            parent_error=request.args.get('parent_error'))
@@ -199,10 +201,10 @@ def home():
 
 @app.get('/leaderboard/live')
 def live_leaderboard():
-    rankings, friday, thursday = current_leaderboard()
+    rankings, period = current_leaderboard()
     return jsonify(
         html=render_template('leaderboard_results.html', rankings=rankings),
-        period=friday.strftime('%Y/%m/%d') + ' ～ ' + thursday.strftime('%m/%d'),
+        period=period,
     )
 
 
