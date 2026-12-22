@@ -8,7 +8,7 @@
   <script src="/static/game-sound.js" defer></script>
   <script src="/static/reward-link.js" defer></script>
   <script src="/static/speech-input.js?v=1" defer></script>
-  <script src="/static/study.js?v=mic1" defer></script>
+  <script src="/static/study.js?v=vocab1" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -31,6 +31,10 @@
         </div>
         <img class="hero-art" src="/static/lesson-hero.webp" width="960" height="640" alt="">
       </section>
+      <section class="panel vocab-guide" aria-labelledby="lesson-guide">
+        <h2 id="lesson-guide">先完成單字點讀，再闖關</h2>
+        <p>選擇座號後，逐一點按本課 <strong>{{ words|length + notes|length }} 個</strong>單字與片語的發音按鈕，包含教材補充單字。每段單字發音播放完畢才算完成，全部聽完就會解鎖本課其他關卡。</p>
+      </section>
       <div class="panel selector">
         <h2>請選擇座號</h2>
         <p id="seat-instructions" class="muted" role="status">選好座號就能開始練習。</p>
@@ -46,24 +50,22 @@
       <section class="launch-tasks" aria-labelledby="practice-title">
         <h2 id="practice-title">選一個練習</h2>
         <nav id="home-practice" class="home-practice" aria-label="練習入口">
-          {% if lesson_number == 6 %}
-          <button class="task-card tone-vocab" type="button" data-stage="vocab" aria-pressed="false"><span class="task-icon" aria-hidden="true">🔤</span><span><strong>單字表</strong><small>36 個單字與片語</small></span></button>
-          {% endif %}
+          <button class="task-card tone-vocab" type="button" data-stage="vocab" aria-pressed="false"><span class="task-icon" aria-hidden="true">🔤</span><span><strong>單字表</strong><small>必做・{{ words|length + notes|length }} 個單字與片語</small></span></button>
           {% for stage, name in stages.items() %}
           <button class="task-card tone-{{ stage }}" type="button" data-stage="{{ stage }}" aria-pressed="false">
             <span class="task-icon" aria-hidden="true">{{ icons[stage] }}</span><span><strong>{{ name }}</strong><small>{{ hints[stage] }}</small></span>
           </button>
           {% endfor %}
           {% if lesson_number == 5 %}
-          <a class="task-card tone-sentences" href="/static/sentences.html">
+          <button type="button" class="task-card tone-sentences" data-stage="sentences" aria-pressed="false">
             <span class="task-icon" aria-hidden="true">{{ icons.sentences }}</span><span><strong>句型練習</strong><small>看懂句型再造句</small></span>
-          </a>
-          <a class="task-card tone-mixed" href="{{ url_for('mixed_exam_page') }}">
+          </button>
+          <button type="button" class="task-card tone-mixed" data-stage="mixed" aria-pressed="false">
             <span class="task-icon" aria-hidden="true">{{ icons.mixed }}</span><span><strong>綜合測驗</strong><small>挑戰 25 題</small></span>
-          </a>
-          <a class="task-card tone-random" href="{{ url_for('random_exam_page') }}">
+          </button>
+          <button type="button" class="task-card tone-random" data-stage="random" aria-pressed="false">
             <span class="task-icon" aria-hidden="true">🎲</span><span><strong>隨機測驗</strong><small>20 題・限時 10 分鐘</small></span>
-          </a>
+          </button>
           {% endif %}
         </nav>
         <p class="redeem-reminder">🎁 <strong>兌獎提醒</strong> 集滿 5 張不同區塊的兌獎券，其中至少 1 張須來自「綜合測驗」，才能兌換小禮物。</p>
@@ -80,6 +82,12 @@
         <button id="exit-study" class="secondary" type="button">回座號頁</button>
       </div>
       <progress id="progress" max="{{ stages|length * questions_per_stage }}" value="0" aria-label="全關卡作答進度"></progress>
+      <section class="panel vocab-guide" aria-labelledby="vocab-guide">
+        <h2 id="vocab-guide">本課必做 · 單字點讀</h2>
+        <p>點每個單字旁的 ▶ 並聽到播完，包含「教材補充單字」。播放例句可幫助複習，解鎖進度以單字發音為準。</p>
+        <progress id="vocab-progress" max="{{ words|length + notes|length }}" value="0" aria-label="單字收聽進度"></progress>
+        <p id="vocab-progress-label" class="status" role="status"></p>
+      </section>
       <nav id="stage-nav" class="stage-nav" aria-label="學習項目">
         <button class="tone-vocab" type="button" data-stage="vocab" aria-current="true"><span class="stage-icon" aria-hidden="true">🔤</span> 單字表</button>
         {% for stage, name in stages.items() %}
@@ -125,7 +133,7 @@
           {% endfor %}
         </ul>
         <details class="notes">
-          <summary>教材補充單字與例句</summary>
+          <summary>教材補充單字與例句（必聽 {{ notes|length }} 個）</summary>
           <ul class="word-grid">
             {% for term, meaning, sentence in notes %}
               {{ word_entry(term, meaning, '', sentence, words|length + loop.index0) }}

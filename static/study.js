@@ -9,8 +9,17 @@ const total = stageKeys.length * stageSize;
 const nav = byId('stage-nav');
 const quiz = byId('quiz');
 const answers = new Map();
+const heard = new Set();
+const vocabProgress = byId('vocab-progress');
+const vocabTotal = vocabProgress.max;
+const practiceLinks = lesson === 5 ? {
+  sentences: [byId('study-sentence-link'), '/static/sentences.html', '句型練習'],
+  mixed: [byId('study-mixed-link'), '/mixed', '綜合測驗'],
+  random: [byId('study-random-link'), '/random', '隨機測驗'],
+} : {};
 let questions;
 let runId;
+let activeSeat;
 let activeStage;
 let questionOpen = false;
 let currentAudio;
@@ -42,6 +51,7 @@ async function post(path, body) {
     error.practiceReset = true;
     throw error;
   }
+  if (response.status === 403) throw new Error('請先聽完本課所有單字，再進入闖關。');
   if (!response.ok) throw new Error('連線失敗，請再試一次。');
   return response.json();
 }
@@ -246,11 +256,14 @@ function updateProgress() {
 
 function setQuestionOpen(value) {
   questionOpen = value;
-  nav.querySelectorAll('button').forEach(item => { item.disabled = value; });
+  nav.querySelectorAll('button').forEach(item => {
+    item.disabled = value || (item.dataset.stage !== 'vocab' && heard.size < vocabTotal);
+  });
 }
 
 function openStage(stage) {
   if (questionOpen) return;
+  if (heard.size < vocabTotal) stage = 'vocab';
   activeStage = stage;
   stopAudio();
   GameSound.play(stage);
@@ -587,7 +600,8 @@ homePractice.addEventListener('click', event => {
   homePractice.querySelectorAll('button').forEach(item => {
     item.setAttribute('aria-pressed', String(item === entry));
   });
-  byId('seat-instructions').textContent = `請選擇座號後進入${stages[startingStage] || "單字點讀"}練習。`;
+  const name = stages[startingStage] || practiceLinks[startingStage]?.[2] || '單字點讀';
+  byId('seat-instructions').textContent = `請選擇座號。進入「${name}」前須完成本課單字點讀。`;
   byId('seats').querySelector('button').focus();
 });
 
@@ -596,23 +610,46 @@ function exitPractice() {
   location.reload();
 }
 
+function updateVocabularyProgress() {
+  const unlocked = heard.size === vocabTotal;
+  vocabProgress.value = heard.size;
+  byId('vocab-progress-label').textContent = `已聽完 ${heard.size}／${vocabTotal} 個單字 · ${unlocked ? '本課關卡已解鎖' : '聽完就能解鎖本課關卡'}`;
+  byId('vocab').querySelectorAll('[data-audio]').forEach(control => {
+    const complete = heard.has(Number(control.dataset.audio));
+    control.dataset.heard = String(complete);
+    const indicator = control.querySelector('.play-icon');
+    indicator.textContent = complete ? '✓ 已聽完' : '▶';
+    indicator.setAttribute('aria-hidden', String(!complete));
+  });
+  setQuestionOpen(questionOpen);
+  byId('go-listen').disabled = !unlocked;
+  for (const [link, path] of Object.values(practiceLinks)) {
+    link.setAttribute('aria-disabled', String(!unlocked));
+    if (unlocked) link.href = `${path}?seat=${activeSeat}`;
+    else link.removeAttribute('href');
+  }
+}
+
 function showRun(run, stage) {
   runId = run.run_id;
+  activeSeat = run.seat;
+  heard.clear();
+  for (const index of run.heard) heard.add(index);
   questions = run.questions;
   answers.clear();
   Object.entries(run.answers || {}).forEach(([key, answer]) => answers.set(key, answer));
   const seatButton = byId('seats').querySelector(`button[value="${run.seat}"]`);
   byId('seat-label').textContent = seatButton?.dataset.studyLabel || `${run.seat} 號同學`;
-  if (lesson === 5) {
-    byId('study-sentence-link').href = `/static/sentences.html?seat=${run.seat}`;
-    byId('study-mixed-link').href = `/mixed?seat=${run.seat}`;
-    byId('study-random-link').href = `/random?seat=${run.seat}`;
-  }
   byId('study-weekly-link').href = `/weekly/${run.seat}`;
   byId('sign-in').hidden = true;
   byId('study').hidden = false;
   updateProgress();
-  openStage(stage);
+  updateVocabularyProgress();
+  if (practiceLinks[stage] && heard.size === vocabTotal) {
+    location.assign(practiceLinks[stage][0].href);
+    return;
+  }
+  openStage(stageKeys.includes(stage) ? stage : 'vocab');
 }
 
 byId('seats').addEventListener('click', async event => {
@@ -644,8 +681,22 @@ byId('vocab').addEventListener('click', event => {
   const text = isExample ? control.closest('.word-entry').querySelector('.word-example').textContent.trim() : '';
   const status = byId('vocab-status');
   status.textContent = '';
-  playAudio(isExample ? control.dataset.exampleAudio : control.dataset.audio, success => {
-    if (!success) status.textContent = '無法載入發音，請確認網路後再試一次。';
+  const currentRun = runId;
+  const index = Number(control.dataset.audio);
+  playAudio(isExample ? control.dataset.exampleAudio : index, async success => {
+    if (!success) {
+      status.textContent = '無法載入發音，請確認網路後再試一次。';
+      return;
+    }
+    if (isExample || heard.has(index)) return;
+    try {
+      await post('/vocabulary/listened', {run_id: currentRun, index});
+      if (runId !== currentRun) return;
+      heard.add(index);
+      updateVocabularyProgress();
+    } catch (error) {
+      status.textContent = error.practiceReset ? error.message : '這個單字的進度尚未儲存，請再播放一次。';
+    }
   }, text);
 });
 

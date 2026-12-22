@@ -73,6 +73,11 @@ async function request(path, payload) {
     body: JSON.stringify(payload),
     signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10000) : undefined,
   });
+  if (response.status === 403 && (await response.json()).error === 'vocabulary_required') {
+    const error = Error('請先聽完 Lesson 5 的單字表。');
+    error.vocabularyRequired = true;
+    throw error;
+  }
   if (response.status === 404 || response.status === 410) return null;
   if (!response.ok) throw Error('連線失敗，請再試一次。');
   const data = await response.json();
@@ -453,9 +458,15 @@ async function update(payload, retry) {
     else if (data && payload.seat) GameSound.play('select');
     else if (data && 'index' in payload && data.index > payload.index) GameSound.play('submit');
     if (!data) status.textContent = '測驗已失效，請重新開始。';
-  } catch {
-    status.textContent = '連線失敗。已儲存的答案會保留。';
-    if (retry) status.append(' ', button('重試', () => update(payload, true)));
+  } catch (error) {
+    if (error.vocabularyRequired) {
+      const link = element('a', '前往 Lesson 5 單字表', 'text-link');
+      link.href = '/lesson/5';
+      status.replaceChildren(error.message, ' ', link);
+    } else {
+      status.textContent = '連線失敗。已儲存的答案會保留。';
+      if (retry) status.append(' ', button('重試', () => update(payload, true)));
+    }
   } finally {
     busy = false;
     form.querySelector('button').disabled = false;

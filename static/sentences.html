@@ -209,6 +209,12 @@ async function newSession(){
  status.textContent='正在準備本次練習…';
  try{
    const response=await post('/sentence/start',{seat});
+   if(response.status===403&&(await response.json()).error==='vocabulary_required'){
+     const link=node('a','前往 Lesson 5 單字表','text-link');
+     link.href='/lesson/5';
+     status.replaceChildren('請先聽完 Lesson 5 的單字表。 ',link);
+     return;
+   }
    if(!response.ok)throw Error('start');
    const run=await response.json();
    state={...fresh(),draws:state.draws,seat,sessionId:run.id,deadline:Date.now()+limit};

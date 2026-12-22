@@ -46,6 +46,8 @@ TEACHER_TEST_SEAT = STUDENT_SEAT_LIMIT + 1
 STAGE_TIME_LIMITS_MS = {'listen': 8000, 'speak': 8000, 'read': 10000, 'write': 15000}
 QUESTIONS_PER_STAGE = 10
 LESSON_BANKS = {5: (WORDS, NOTES), 6: (WORDS6, NOTES6)}
+VOCABULARY_TERMS = {lesson: tuple(entry[0] for entry in (*words, *notes))
+                    for lesson, (words, notes) in LESSON_BANKS.items()}
 TOTAL_QUESTIONS = len(STAGES) * QUESTIONS_PER_STAGE
 PRACTICE_IDLE_SECONDS = 180
 TAIPEI = ZoneInfo('Asia/Taipei')
@@ -89,6 +91,15 @@ def database():
             CREATE TABLE IF NOT EXISTS practice_resets (
                 id INTEGER PRIMARY KEY,
                 through_run INTEGER NOT NULL
+            )
+        ''')
+        connection.execute('''
+            CREATE TABLE IF NOT EXISTS vocabulary_listens (
+                reset_id INTEGER NOT NULL,
+                seat INTEGER NOT NULL,
+                lesson INTEGER NOT NULL,
+                term TEXT NOT NULL,
+                PRIMARY KEY (reset_id, seat, lesson, term)
             )
         ''')
         connection.execute('''
@@ -154,6 +165,18 @@ def practice_reset(connection):
         'SELECT id, through_run FROM practice_resets ORDER BY id DESC LIMIT 1'
     ).fetchone()
     return (row['id'], row['through_run']) if row else (0, 0)
+
+
+def vocabulary_progress(connection, seat, lesson, reset_id):
+    heard = {row['term'] for row in connection.execute(
+        'SELECT term FROM vocabulary_listens WHERE reset_id=? AND seat=? AND lesson=?',
+        (0 if seat == TEACHER_TEST_SEAT else reset_id, seat, lesson),
+    )}
+    return [index for index, term in enumerate(VOCABULARY_TERMS[lesson]) if term in heard]
+
+
+def vocabulary_locked(connection, seat, lesson, reset_id):
+    return len(vocabulary_progress(connection, seat, lesson, reset_id)) < len(VOCABULARY_TERMS[lesson])
 
 
 def record_practice_activity(connection, kind, attempt_id, answered_at):
@@ -267,7 +290,7 @@ def login():
     words, _ = LESSON_BANKS[lesson]
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
-        _, cutoff = practice_reset(connection)
+        reset_id, cutoff = practice_reset(connection)
         if seat == TEACHER_TEST_SEAT:
             cutoff = 0
         previous = connection.execute(
@@ -294,7 +317,8 @@ def login():
             'INSERT INTO runs(id,seat,questions,lesson) VALUES(?,?,?,?)',
             (run_id, seat, json.dumps(questions, ensure_ascii=False), lesson),
         )
-    return jsonify(seat=seat, run_id=run_id, questions=questions, lesson=lesson)
+        heard = vocabulary_progress(connection, seat, lesson, reset_id)
+    return jsonify(seat=seat, run_id=run_id, questions=questions, lesson=lesson, heard=heard)
 
 
 @app.post('/resume')
@@ -308,13 +332,40 @@ def resume_practice():
         run = connection.execute('SELECT rowid, * FROM runs WHERE id=?', (run_id,)).fetchone()
         if not run:
             abort(404)
-        _, cutoff = practice_reset(connection)
+        reset_id, cutoff = practice_reset(connection)
         if run['seat'] != TEACHER_TEST_SEAT and run['rowid'] <= cutoff:
             abort(410)
         if run['lesson'] != payload.get('lesson', 5):
             abort(404)
         return jsonify(seat=run['seat'], run_id=run_id, lesson=run['lesson'], questions=json.loads(run['questions']),
-                       answers=json.loads(run['answers']))
+                       answers=json.loads(run['answers']),
+                       heard=vocabulary_progress(connection, run['seat'], run['lesson'], reset_id))
+
+
+@app.post('/vocabulary/listened')
+def save_vocabulary_listen():
+    payload = request.get_json()
+    if not isinstance(payload, dict):
+        abort(400)
+    run_id, index = payload.get('run_id'), payload.get('index')
+    if not rewards.token(run_id) or type(index) is not int:
+        abort(400)
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        run = connection.execute('SELECT rowid, seat, lesson FROM runs WHERE id=?', (run_id,)).fetchone()
+        if not run:
+            abort(404)
+        reset_id, cutoff = practice_reset(connection)
+        if run['seat'] != TEACHER_TEST_SEAT and run['rowid'] <= cutoff:
+            abort(410)
+        terms = VOCABULARY_TERMS[run['lesson']]
+        if not 0 <= index < len(terms):
+            abort(400)
+        connection.execute(
+            'INSERT OR IGNORE INTO vocabulary_listens (reset_id, seat, lesson, term) VALUES (?,?,?,?)',
+            (0 if run['seat'] == TEACHER_TEST_SEAT else reset_id, run['seat'], run['lesson'], terms[index]),
+        )
+    return jsonify(saved=True)
 
 
 def normalize(value):
@@ -344,13 +395,15 @@ def answer():
         run = connection.execute('SELECT rowid, * FROM runs WHERE id=?', (run_id,)).fetchone()
         if not run:
             abort(401)
-        _, cutoff = practice_reset(connection)
+        reset_id, cutoff = practice_reset(connection)
         if run['seat'] != TEACHER_TEST_SEAT and run['rowid'] <= cutoff:
             return jsonify(error='practice_reset'), 410
         answers = json.loads(run['answers'])
         key = f'{stage}-{number}'
         if key in answers:
             return jsonify(answers[key])
+        if vocabulary_locked(connection, run['seat'], run['lesson'], reset_id):
+            return jsonify(error='vocabulary_required', lesson=run['lesson']), 403
 
         index = json.loads(run['questions'])[stage][number]['i']
         word, meaning, _, _ = LESSON_BANKS[run['lesson']][0][index]
@@ -510,6 +563,8 @@ def start_mixed_exam():
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         reset_id, _ = practice_reset(connection)
+        if vocabulary_locked(connection, seat, 5, reset_id):
+            return jsonify(error='vocabulary_required', lesson=5), 403
         previous = connection.execute(
             'SELECT questions FROM mixed_exams WHERE reset_id=? AND seat=? AND json_array_length(questions)=? ORDER BY rowid DESC LIMIT 1',
             (reset_id, seat, size),
@@ -591,6 +646,8 @@ def start_sentence_practice():
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         reset_id, _ = practice_reset(connection)
+        if vocabulary_locked(connection, seat, 5, reset_id):
+            return jsonify(error='vocabulary_required', lesson=5), 403
         connection.execute(
             'INSERT INTO sentence_sessions(id, seat, reset_id, started) VALUES (?, ?, ?, ?)',
             (session_id, seat, reset_id, now),

@@ -94,6 +94,10 @@ p { line-height: 1.65; }
   background: #fff4d1; color: #67470e; border: 1px solid #efd280; border-radius: .75rem;
   font-size: .9rem; line-height: 1.5;
 }
+.vocab-guide { grid-column: 1 / -1; background: #edf0ff; border-color: #cdd4fc; }
+.vocab-guide p:last-child { margin-bottom: 0; }
+#study .vocab-guide { margin-top: .9rem; }
+#vocab-progress-label { margin-top: .45rem; }
 .task-card:hover, .task-card[aria-pressed="true"] { border-color: currentColor; }
 .task-card[aria-pressed="true"] { box-shadow: 0 0 0 1px currentColor; }
 .task-icon {
@@ -142,6 +146,7 @@ progress { display: block; width: 100%; height: .76rem; accent-color: var(--gree
 .stage-nav a { display: grid; place-items: center; text-align: center; text-decoration: none; }
 .stage-nav :is(button, a) { background: var(--tile, white); border-color: var(--tile-edge, var(--line)); color: var(--tile-ink, var(--ink)); }
 .stage-nav a:hover, .stage-nav button[aria-current="true"] { border-color: currentColor; }
+.stage-nav a[aria-disabled="true"] { opacity: .6; cursor: default; border-color: var(--tile-edge, var(--line)); }
 .stage-nav button[aria-current="true"] { box-shadow: 0 0 0 1px currentColor; }
 .stage-icon { display: block; font-size: 1.12rem; }
 .seat-filter a[aria-current="true"] { background: var(--mint); border-color: #a794ea; }
@@ -165,6 +170,7 @@ select, input { border: 1px solid #b2a9d9; background: white; border-radius: .6r
 .word strong, .word small { display: block; }
 .word small { color: var(--muted); margin-top: .18rem; font-size: .88rem; }
 .play-icon { display: grid; place-items: center; flex: 0 0 1.75rem; height: 1.75rem; color: var(--green); background: var(--mint); border-radius: 50%; font-size: .65rem; }
+.word[data-heard="true"] .play-icon { flex-basis: auto; padding-inline: .5rem; border-radius: 1rem; white-space: nowrap; }
 .notes { margin: 1rem 0; }
 summary { cursor: pointer; font-weight: 750; }
 .primary {
