@@ -222,6 +222,11 @@ def home():
                            parent_error=request.args.get('parent_error'))
 
 
+@app.get('/treasure')
+def treasure_hunt():
+    return app.send_static_file('classroom-treasure-hunt.html')
+
+
 @app.get('/leaderboard/live')
 def live_leaderboard():
     rankings, period = current_leaderboard()
