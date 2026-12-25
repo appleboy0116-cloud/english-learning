@@ -25,6 +25,7 @@ from mixed_exam import (
 )
 from sentence_scores import DURATION_SECONDS, QUESTION_COUNT, STAGE_NAMES, grade_sentence_round
 import rewards
+import number_practice
 import treasure_records
 from weekly import (LEADERBOARD_RATE, MIN_ANSWERS, REVIEW_RATE, STRONG_RATE, friday_of,
                     selected_week, week_report, weekly_leaderboard)
@@ -153,6 +154,7 @@ def database():
             )
         ''')
         rewards.create_reward_tables(connection)
+        number_practice.create_table(connection)
         treasure_records.create_tables(connection)
         with connection:
             yield connection
@@ -225,6 +227,71 @@ def home():
 @app.get('/treasure')
 def treasure_hunt():
     return app.send_static_file('classroom-treasure-hunt.html')
+
+
+@app.get('/numbers')
+def numbers_page():
+    round_id = request.args.get('round')
+    round_data, prompts, passes = None, [], 0
+    if round_id:
+        if not rewards.token(round_id):
+            abort(404)
+        with database() as connection:
+            round_data = connection.execute('SELECT * FROM number_rounds WHERE id=?', (round_id,)).fetchone()
+            if not round_data:
+                abort(404)
+            passes = number_practice.pass_count(connection, round_data['seat'])
+        questions = json.loads(round_data['questions'])
+        answers = json.loads(round_data['answers']) if round_data['answers'] is not None else None
+        prompts = [(number_practice.english_number(value), value if answers is not None else None,
+                    answers[index] if answers is not None else None) for index, value in enumerate(questions)]
+    return render_template('numbers.html', round_data=round_data, prompts=prompts,
+                           passes=passes, goal=number_practice.PASS_GOAL, size=number_practice.ROUND_SIZE,
+                           test_seat=TEACHER_TEST_SEAT)
+
+
+@app.post('/numbers/start')
+def start_numbers():
+    seat = request.form.get('seat', type=int)
+    if seat not in range(1, TEACHER_TEST_SEAT + 1):
+        abort(400)
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        active = connection.execute(
+            'SELECT id FROM number_rounds WHERE seat=? AND score IS NULL ORDER BY rowid DESC LIMIT 1',
+            (seat,),
+        ).fetchone()
+        if active:
+            round_id = active['id']
+        else:
+            round_id = secrets.token_urlsafe(24)
+            questions = number_practice.draw_questions(number_practice.latest_questions(connection, seat))
+            connection.execute('INSERT INTO number_rounds(id,seat,questions) VALUES(?,?,?)',
+                               (round_id, seat, json.dumps(questions)))
+    return redirect(url_for('numbers_page', round=round_id), code=303)
+
+
+@app.post('/numbers/submit')
+def submit_numbers():
+    round_id = request.form.get('round')
+    if not rewards.token(round_id):
+        abort(400)
+    with database() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        current = connection.execute('SELECT questions,score FROM number_rounds WHERE id=?', (round_id,)).fetchone()
+        if not current:
+            abort(404)
+        if current['score'] is None:
+            questions = json.loads(current['questions'])
+            values = [unicodedata.normalize('NFKC', request.form.get(f'answer-{i}', '').strip())
+                      for i in range(len(questions))]
+            if any(not re.fullmatch(r'[0-9]{1,2}', value) for value in values):
+                abort(400, description='請每一題都填入一至兩位阿拉伯數字。')
+            answers = [int(value) for value in values]
+            score = sum(value == expected for value, expected in zip(answers, questions))
+            connection.execute('UPDATE number_rounds SET answers=?, score=? WHERE id=?',
+                               (json.dumps(answers), score, round_id))
+    return redirect(url_for('numbers_page', round=round_id), code=303)
 
 
 @app.get('/leaderboard/live')
@@ -1059,6 +1126,7 @@ def class_overview():
             SELECT seat, COUNT(*) AS available, MAX(stage=?) AS has_mixed
             FROM available_reward_tickets WHERE seat BETWEEN 1 AND ? GROUP BY seat
         ''', (rewards.MIXED_STAGE, TEACHER_TEST_SEAT))}
+        number_passes = number_practice.pass_counts(connection)
     latest = {}
     for record in records:
         mode, seat = record['mode'], record['seat']
@@ -1073,6 +1141,7 @@ def class_overview():
         latest[seat] = dict(mode=mode, **timing)
     return {
         'latest': latest, 'tickets': tickets, 'ticket_goal': rewards.TICKET_GOAL,
+        'number_passes': number_passes, 'number_goal': number_practice.PASS_GOAL,
         'seats': range(1, TEACHER_TEST_SEAT + 1), 'test_seat': TEACHER_TEST_SEAT,
         'updated': datetime.fromtimestamp(now, TAIPEI).strftime('%H:%M:%S'),
     }
@@ -1084,6 +1153,7 @@ def teacher_reward_records(seat):
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         rewards.recover_unissued_tickets(connection, time.time())
+        number_passes = number_practice.pass_counts(connection)
         tickets = connection.execute(
             'SELECT t.*, r.hits FROM available_reward_tickets t '
             'LEFT JOIN reward_games r ON r.id=t.game_id '
@@ -1114,6 +1184,7 @@ def teacher_reward_records(seat):
             game_id=ticket['game_id'],
         ))
     return render_template('admin.html', mode='rewards', rows=rows, seat=seat, recent_games=recent_games,
+                           number_passes=number_passes, number_goal=number_practice.PASS_GOAL,
                            hit_goal=rewards.HIT_GOAL, ticket_goal=rewards.TICKET_GOAL, redeemed=request.args.get('redeemed'),
                            test_seat=TEACHER_TEST_SEAT,
                            student_url=STUDENT_SITE_URL, csrf_token=session['teacher_csrf'])

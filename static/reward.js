@@ -137,10 +137,12 @@ function renderResult(data) {
   title.textContent = messages[data.ticket_status] || (data.earned ? messages.issued :
     data.score >= goal ? messages.already_issued : messages.below_goal);
   const progress = '可用 ' + data.ticket_count + ' 張券。';
-  const message = data.count >= ticketGoal && data.has_mixed
+  const ticketsReady = data.count >= ticketGoal && data.has_mixed;
+  const message = ticketsReady && data.numbers_ready
     ? progress + ' 可以找老師兌換小禮物。'
-    : progress + (data.has_mixed ? '還差 ' + (ticketGoal - data.count) + ' 張不同區塊的券。'
-      : '兌換需要集滿 ' + ticketGoal + ' 張，且包含「綜合測驗」券。');
+    : progress + (ticketsReady ? '' : data.has_mixed ? '還差 ' + (ticketGoal - data.count) + ' 張不同區塊的券。'
+      : '兌換需要集滿 ' + ticketGoal + ' 張，且包含「綜合測驗」券。')
+      + (data.numbers_ready ? '' : ' 數字單元也須通過 5 次。');
   byId('mole-tickets').textContent = message;
   byId('mole-stages').textContent = data.stages.length ? data.stages.join('、') : '';
   result.hidden = false;

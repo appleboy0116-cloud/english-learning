@@ -85,7 +85,7 @@
       </nav>
       <section class="panel">
         <h2>打地鼠兌獎紀錄</h2>
-        <p>每份小禮物需用 {{ ticket_goal }} 個不同區塊的兌獎券，其中一張須為「綜合測驗」。每個座號每區塊限領一張。打地鼠達 {{ hit_goal }} 分（含）即可領取尚未領過的區塊券。教室英文尋寶首次通關可直接領一張尋寶券。</p>
+        <p>每份小禮物需用 {{ ticket_goal }} 個不同區塊的兌獎券，其中一張須為「綜合測驗」，且數字單元須累計通過 {{ number_goal }} 次。每個座號每區塊限領一張。打地鼠達 {{ hit_goal }} 分（含）即可領取尚未領過的區塊券。教室英文尋寶首次通關可直接領一張尋寶券。</p>
         {% if seat == test_seat %}<p class="muted">13 號為教師測試，可核對發券結果，不列入學生兌獎。</p>{% endif %}
         {% if redeemed == '1' %}<p role="status">已完成兌換並核銷 {{ ticket_goal }} 張兌獎券。</p>{% endif %}
         {% if redeemed == '0' %}<p class="status" role="status">尚未符合兌換條件，或這筆兌換已處理。請確認最新紀錄。</p>{% endif %}
@@ -98,9 +98,11 @@
         </nav>
         {% for number, tickets in rows.items() %}
           {% set mixed = tickets | selectattr('is_mixed') | first %}
+          {% set passes = number_passes.get(number, 0) %}
           <section class="reward-record">
             <h3>{{ number }} 號{% if number == test_seat %}｜教師測試{% endif %}</h3>
             <p>可用 <strong>{{ tickets|length }}</strong> 張・{{ '已集到綜合測驗券' if mixed else '尚缺綜合測驗券' }}</p>
+            <p>數字單元 <strong>{{ [passes, number_goal]|min }}／{{ number_goal }} 次</strong>{% if passes >= number_goal %}・已完成{% endif %}</p>
             {% if tickets %}
             <ul>
               {% for ticket in tickets %}
@@ -121,7 +123,7 @@
                 </ul>
               </details>
             {% endif %}
-            {% if tickets|length >= ticket_goal and mixed and number != test_seat %}
+            {% if tickets|length >= ticket_goal and mixed and passes >= number_goal and number != test_seat %}
               <details>
                 <summary>可兌換小禮物</summary>
                 <p>確認後會核銷綜合測驗券及最早取得的其他 {{ ticket_goal - 1 }} 張券，並從清單移除。</p>

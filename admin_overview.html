@@ -39,8 +39,10 @@
           {% endif %}
           <p class="admin-seat-tickets">
             <a href="{{ url_for('admin', mode='rewards', seat=number) }}">可用 {{ ticket.available if ticket else 0 }} 張券</a>
-            {% if ticket and ticket.available >= class_summary.ticket_goal and ticket.has_mixed and not test %}<strong class="ticket-ready">可兌換</strong>{% endif %}
+            {% set passes = class_summary.number_passes.get(number, 0) %}
+            {% if ticket and ticket.available >= class_summary.ticket_goal and ticket.has_mixed and passes >= class_summary.number_goal and not test %}<strong class="ticket-ready">可兌換</strong>{% endif %}
           </p>
+          <p class="muted">數字單元 {{ [passes, class_summary.number_goal]|min }}／{{ class_summary.number_goal }} 次</p>
           {% if not test %}<a href="{{ url_for('admin_weekly', seat=number) }}">每週學習分析</a>{% endif %}
         </article>
       {% endfor %}

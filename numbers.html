@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>數字｜國一英語闖關</title>
+  <link rel="stylesheet" href="/static/site.css">
+  <style>
+    .numbers-main { max-width: 50rem; }
+    .numbers-panel { display: grid; gap: .9rem; }
+    .numbers-panel p { margin-bottom: 0; }
+    .numbers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .65rem; margin: 0; padding: 0; list-style: none; }
+    .numbers-grid li { background: #f7f5ff; border: 1px solid #ddd4f8; border-radius: .8rem; padding: .75rem; min-width: 0; }
+    .numbers-grid label { display: grid; gap: .35rem; }
+    .numbers-grid input { width: 100%; }
+    .numbers-prompt { overflow-wrap: anywhere; }
+    .numbers-panel form { display: grid; gap: .85rem; }
+    .numbers-panel .primary { justify-self: start; }
+    .numbers-panel .score-good { color: #135c45; }
+  </style>
+</head>
+<body>
+  <header class="topbar"><a href="/" class="brand"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a></header>
+  <main class="course-main numbers-main">
+    <a class="lesson-back text-link" href="/">返回課程首頁</a>
+    <section class="panel numbers-panel" aria-labelledby="numbers-title">
+      <h1 id="numbers-title">數字</h1>
+      {% if not round_data %}
+      <p>每輪從 1–99 隨機抽出 {{ size }} 個英文數字。看英文，填入阿拉伯數字，例如 <span lang="en">twenty-one</span> 要填 <strong>21</strong>。</p>
+      <p>每輪 {{ size }} 題全對算通過一次。累計通過 {{ goal }} 次，並集滿 5 張不同區塊的兌獎券（含「綜合測驗」券），就可以兌換小禮物。</p>
+      <form action="{{ url_for('start_numbers') }}" method="post">
+        <label for="numbers-seat">選擇座號</label>
+        <select id="numbers-seat" name="seat" required>
+          <option value="">請選擇</option>
+          {% for seat in range(1, test_seat + 1) %}
+          <option value="{{ seat }}">{{ seat }} 號{% if seat == test_seat %}｜教師測試{% endif %}</option>
+          {% endfor %}
+        </select>
+        <button class="primary" type="submit">開始答題</button>
+      </form>
+      {% else %}
+      <p>{{ round_data.seat }} 號・數字通過 <strong>{{ [passes, goal]|min }}／{{ goal }} 次</strong>{% if passes >= goal %}・已完成數字單元{% endif %}</p>
+      <progress value="{{ [passes, goal]|min }}" max="{{ goal }}" aria-label="數字通過進度"></progress>
+      {% if round_data.score is none %}
+      <p>看英文，填入阿拉伯數字。全部寫完後，按「交卷」查看結果。</p>
+      <form action="{{ url_for('submit_numbers') }}" method="post">
+        <input type="hidden" name="round" value="{{ round_data.id }}">
+        <ol class="numbers-grid">
+          {% for prompt, _, _ in prompts %}
+          <li>
+            <label>
+              <strong class="numbers-prompt">{{ loop.index }}. <span lang="en">{{ prompt }}</span></strong>
+              <input type="text" name="answer-{{ loop.index0 }}" inputmode="numeric" autocomplete="off"
+                     pattern="[0-9０-９]{1,2}" maxlength="2" required>
+            </label>
+          </li>
+          {% endfor %}
+        </ol>
+        <button class="primary" type="submit">交卷</button>
+      </form>
+      {% else %}
+      <h2>這一輪答對 {{ round_data.score }}／{{ size }} 題</h2>
+      <p>{% if round_data.score == size %}本輪通過！{% else %}訂正後再試一輪。{{ size }} 題全對才算通過。{% endif %}</p>
+      <ol class="numbers-grid">
+        {% for prompt, expected, actual in prompts %}
+        <li>
+          <strong class="numbers-prompt">{{ loop.index }}. <span lang="en">{{ prompt }}</span></strong>
+          {% if actual == expected %}<p class="score-good">答對了・{{ expected }}</p>
+          {% else %}<p>你的答案 {{ actual }}・正確答案 <strong>{{ expected }}</strong></p>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      <form action="{{ url_for('start_numbers') }}" method="post">
+        <input type="hidden" name="seat" value="{{ round_data.seat }}">
+        <button class="primary" type="submit">再練一輪</button>
+      </form>
+      {% endif %}
+      <a class="text-link" href="{{ url_for('numbers_page') }}">更換座號</a>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

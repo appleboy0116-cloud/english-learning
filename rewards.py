@@ -5,6 +5,7 @@ import secrets
 import time
 
 from mixed_exam import EXAM_SIZE, RANDOM_SIZE, SKILLS
+from number_practice import PASS_GOAL, pass_count
 from sentence_scores import QUESTION_COUNT, STAGE_NAMES
 
 PLAY_SECONDS = 20
@@ -144,6 +145,7 @@ def player_summary(db, game):
         'ticket_count': len(tickets),
         'stages': [STAGE_LABELS[key] for key in keys],
         'has_mixed': MIXED_STAGE in keys,
+        'numbers_ready': pass_count(db, game['seat']) >= PASS_GOAL,
     }
 
 
@@ -247,6 +249,8 @@ def recover_unissued_tickets(db, now):
 
 
 def redeem_tickets(db, seat, first_game):
+    if pass_count(db, seat) < PASS_GOAL:
+        return False
     unused = db.execute(
         'SELECT game_id, stage FROM available_reward_tickets WHERE seat=? '
         'ORDER BY (stage=?) DESC, earned, game_id LIMIT ?',

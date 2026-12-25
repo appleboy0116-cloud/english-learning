@@ -47,6 +47,16 @@
         </div>
       </a>
     </nav>
+    <section aria-label="數字練習">
+      <a class="course-card tone-random" href="{{ url_for('numbers_page') }}">
+        <span class="task-icon" aria-hidden="true">🔢</span>
+        <div>
+          <h2>數字</h2>
+          <p>看英文寫出 1–99 的數字，每輪隨機 10 題。累計通過 5 次是兌換小禮物的必備條件。</p>
+          <span class="course-action">開始數字練習</span>
+        </div>
+      </a>
+    </section>
     <section aria-label="英文尋寶" style="margin-top: .8rem">
       <a class="course-card tone-sentences" href="{{ url_for('treasure_hunt') }}" target="_blank" rel="noopener">
         <span class="task-icon" aria-hidden="true">🗝️</span>
