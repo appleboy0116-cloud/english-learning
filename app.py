@@ -114,9 +114,16 @@ def database():
                 id TEXT PRIMARY KEY,
                 seat INTEGER NOT NULL,
                 reset_id INTEGER NOT NULL,
-                started INTEGER NOT NULL
+                started INTEGER NOT NULL,
+                lesson INTEGER NOT NULL DEFAULT 5
             )
         ''')
+        if 'lesson' not in {row['name'] for row in connection.execute('PRAGMA table_info(sentence_sessions)')}:
+            try:
+                connection.execute('ALTER TABLE sentence_sessions ADD COLUMN lesson INTEGER NOT NULL DEFAULT 5')
+            except sqlite3.OperationalError as error:
+                if 'duplicate column name' not in str(error):
+                    raise
         connection.execute('''
             CREATE TABLE IF NOT EXISTS sentence_results (
                 session_id TEXT NOT NULL,
@@ -725,20 +732,27 @@ def mixed_exam_state():
 def start_sentence_practice():
     payload = request.get_json()
     seat = payload.get('seat') if isinstance(payload, dict) else None
-    if type(seat) is not int or not 1 <= seat <= TEACHER_TEST_SEAT:
+    lesson = payload.get('lesson', 5) if isinstance(payload, dict) else None
+    if (type(seat) is not int or not 1 <= seat <= TEACHER_TEST_SEAT
+            or type(lesson) is not int or lesson not in LESSON_BANKS):
         abort(400)
     session_id = secrets.token_urlsafe(24)
     now = int(time.time())
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         reset_id, _ = practice_reset(connection)
-        if vocabulary_locked(connection, seat, 5, reset_id):
-            return jsonify(error='vocabulary_required', lesson=5), 403
+        if vocabulary_locked(connection, seat, lesson, reset_id):
+            return jsonify(error='vocabulary_required', lesson=lesson), 403
         connection.execute(
-            'INSERT INTO sentence_sessions(id, seat, reset_id, started) VALUES (?, ?, ?, ?)',
-            (session_id, seat, reset_id, now),
+            'INSERT INTO sentence_sessions(id, seat, reset_id, started, lesson) VALUES (?, ?, ?, ?, ?)',
+            (session_id, seat, reset_id, now, lesson),
         )
     return jsonify(id=session_id, duration=DURATION_SECONDS)
+
+
+@app.get('/lesson/6/sentences')
+def lesson_six_sentences():
+    return app.send_static_file('sentences.html')
 
 
 @app.post('/sentence/result')
@@ -752,16 +766,16 @@ def save_sentence_result():
             or type(stage) is not int or not 0 <= stage < len(STAGE_NAMES)):
         abort(400)
     question_ids = data.get('ids')
-    try:
-        answers = grade_sentence_round(stage, question_ids, data.get('answers'))
-    except ValueError:
-        abort(400)
-    ids_json = json.dumps(question_ids)
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         attempt = connection.execute('SELECT * FROM sentence_sessions WHERE id=?', (session_id,)).fetchone()
         if not attempt:
             abort(404)
+        try:
+            answers = grade_sentence_round(stage, question_ids, data.get('answers'), attempt['lesson'])
+        except ValueError:
+            abort(400)
+        ids_json = json.dumps(question_ids)
         reset_id, _ = practice_reset(connection)
         if attempt['seat'] != TEACHER_TEST_SEAT and attempt['reset_id'] != reset_id:
             abort(410)
@@ -1125,7 +1139,7 @@ def class_overview():
             FROM runs s LEFT JOIN practice_activity a ON a.kind='skills' AND a.attempt_id=s.id
             WHERE s.rowid IN (SELECT MAX(rowid) FROM runs WHERE rowid>? AND seat BETWEEN 1 AND ? GROUP BY seat)
             UNION ALL
-            SELECT 'sentences', s.seat, s.started, NULL, NULL, a.last_answer,
+            SELECT CASE WHEN s.lesson=6 THEN 'sentences6' ELSE 'sentences' END, s.seat, s.started, NULL, NULL, a.last_answer,
                    (SELECT MAX(updated) FROM sentence_results WHERE session_id=s.id), s.started
             FROM sentence_sessions s LEFT JOIN practice_activity a ON a.kind='sentences' AND a.attempt_id=s.id
             WHERE s.rowid IN (SELECT MAX(rowid) FROM sentence_sessions WHERE reset_id=? AND seat BETWEEN 1 AND ? GROUP BY seat)
@@ -1226,7 +1240,7 @@ def teacher_sentence_records(seat, page):
             f'SELECT s.seat, COUNT(*) AS count {active} GROUP BY s.seat', scope
         )}
         records = connection.execute(
-            'SELECT s.seat, s.started, r.stage, r.answers, a.last_answer, '
+            'SELECT s.seat, s.started, s.lesson, r.stage, r.answers, a.last_answer, '
             '(SELECT MAX(updated) FROM sentence_results WHERE session_id=s.id) AS legacy_last '
             f'{active} {seat_filter} '
             'ORDER BY COALESCE(r.updated, datetime(s.started, \'unixepoch\')) DESC, s.rowid DESC, r.rowid DESC '
@@ -1234,26 +1248,27 @@ def teacher_sentence_records(seat, page):
             (*scope, *seat_params, (page - 1) * 25),
         ).fetchall()
         latest = connection.execute(
-            f'SELECT stage, answers FROM (SELECT r.stage, r.answers, ROW_NUMBER() OVER ('
-            f'PARTITION BY s.seat, r.stage ORDER BY r.updated DESC, r.rowid DESC) AS rank '
+            f'SELECT lesson, stage, answers FROM (SELECT s.lesson, r.stage, r.answers, ROW_NUMBER() OVER ('
+            f'PARTITION BY s.seat, s.lesson, r.stage ORDER BY r.updated DESC, r.rowid DESC) AS rank '
             f'{active} {seat_filter} AND r.round_id IS NOT NULL) WHERE rank=1',
             (*scope, *seat_params),
         ).fetchall()
-    by_stage = {stage: [] for stage in range(len(STAGE_NAMES))}
+    by_stage = {}
     for row in latest:
-        by_stage[row['stage']].append(json.loads(row['answers']))
+        label = f"L{row['lesson']} {STAGE_NAMES[row['stage']]}"
+        by_stage.setdefault(label, []).append(json.loads(row['answers']))
     chart = {
-        STAGE_NAMES[stage]: score_metrics(
+        label: score_metrics(
             [item for attempt in attempts for item in attempt], len(attempts) * QUESTION_COUNT
         )
-        for stage, attempts in by_stage.items() if attempts
+        for label, attempts in by_stage.items()
     }
     rows = []
     now = time.time()
     for record in records[:25]:
         items = json.loads(record['answers']) if record['answers'] else []
         rows.append({
-            'seat': record['seat'], 'title': STAGE_NAMES[record['stage']] if items else '尚未作答',
+            'seat': record['seat'], 'title': f"L{record['lesson']} " + (STAGE_NAMES[record['stage']] if items else '尚未作答'),
             **practice_times(record['started'], record['last_answer'] or record['legacy_last'], bool(items), now),
             'items': items, 'metrics': score_metrics(items, QUESTION_COUNT) if items else None,
         })

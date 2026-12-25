@@ -229,18 +229,18 @@ document.addEventListener('keydown', event => {
   if (!event.repeat && /^[1-9]$/.test(event.key)) hit(Number(event.key) - 1);
 });
 // Use an ordinary same-tab link: mobile browsers may refuse window.close().
-const returnPaths = {skills: '/lesson/5', skills6: '/lesson/6', sentences: '/static/sentences.html', mixed: '/mixed', random: '/random'};
+const returnPaths = {skills: '/lesson/5', skills6: '/lesson/6', sentences: '/static/sentences.html', sentences6: '/lesson/6/sentences', mixed: '/mixed', random: '/random'};
 const returnPath = Object.prototype.hasOwnProperty.call(returnPaths, attempt.kind) ? returnPaths[attempt.kind] : '/lesson/5';
 const returnParams = new URLSearchParams();
 if (/^[A-Za-z0-9_-]{32}$/.test(attempt.id || '') && Object.prototype.hasOwnProperty.call(returnPaths, attempt.kind)) {
   returnParams.set('resume', attempt.id);
   if (['skills', 'skills6'].includes(attempt.kind) && ['listen', 'speak', 'read', 'write'].includes(attempt.stage)) {
     returnParams.set('stage', attempt.stage);
-  } else if (attempt.kind === 'sentences' && /^[0-4]$/.test(attempt.stage || '')) {
+  } else if (['sentences', 'sentences6'].includes(attempt.kind) && /^[0-4]$/.test(attempt.stage || '')) {
     returnParams.set('stage', attempt.stage);
   }
 }
-const seatQuery = /^(?:[1-9]|1[0-3])$/.test(attempt.seat || '') && attempt.kind === 'sentences'
+const seatQuery = /^(?:[1-9]|1[0-3])$/.test(attempt.seat || '') && ['sentences', 'sentences6'].includes(attempt.kind)
   ? '?seat=' + attempt.seat : '';
 byId('mole-close').href = returnPath + seatQuery + (returnParams.toString() ? '#' + returnParams.toString() : '');
 if (!attempt.id) {

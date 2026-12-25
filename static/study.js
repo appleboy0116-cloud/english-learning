@@ -12,11 +12,14 @@ const answers = new Map();
 const heard = new Set();
 const vocabProgress = byId('vocab-progress');
 const vocabTotal = vocabProgress.max;
-const practiceLinks = lesson === 5 ? {
-  sentences: [byId('study-sentence-link'), '/static/sentences.html', '句型練習'],
-  mixed: [byId('study-mixed-link'), '/mixed', '綜合測驗'],
-  random: [byId('study-random-link'), '/random', '隨機測驗'],
-} : {};
+const sentenceLink = byId('study-sentence-link');
+const practiceLinks = {
+  sentences: [sentenceLink, sentenceLink.getAttribute('href'), '句型練習'],
+  ...(lesson === 5 ? {
+    mixed: [byId('study-mixed-link'), '/mixed', '綜合測驗'],
+    random: [byId('study-random-link'), '/random', '隨機測驗'],
+  } : {}),
+};
 let questions;
 let runId;
 let activeSeat;

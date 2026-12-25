@@ -122,9 +122,32 @@
 </script>
 <script>
 'use strict';
-const { material, textbookCount, stages, alternatives } = JSON.parse(document.getElementById('sentence-bank').textContent);
-const limit=15*60*1000, size=5, storeKey='lesson5-sentence-practice-v1';
+(async function initializeSentencePractice(){
 const $=id=>document.getElementById(id), intro=$('intro'), menu=$('menu'), pane=$('activity');
+const lesson=location.pathname==='/lesson/6/sentences'?6:5;
+let bank;
+if(lesson===6){
+ const header=document.querySelector('header');
+ document.title='句型闖關｜Lesson 6';
+ header.querySelector('.eyebrow span').textContent='LESSON 6';
+ const back=header.querySelector('a');
+ back.href='/lesson/6';back.textContent='回 Lesson 6';
+ intro.querySelector('h2 + p').textContent='複習校園情境中的 There is／There are、some／any 和問答句，再開始闖關。按下「開始闖關」後才倒數。';
+ $('start').disabled=true;
+ try{
+   const response=await fetch('/static/sentence-bank-6.json');
+   if(!response.ok)throw Error('bank');
+   bank=await response.json();
+ }catch{
+   $('start-status').textContent='句型題庫無法載入，請重新整理後再試一次。';
+   return;
+ }
+ $('start').disabled=false;
+}else{
+ bank=JSON.parse($('sentence-bank').textContent);
+}
+const { material, textbookCount, stages, alternatives }=bank;
+const limit=15*60*1000, size=5, storeKey='lesson'+lesson+'-sentence-practice-v1';
 const fresh=()=>({deadline:0,draws:{},current:{},stage:null});
 function load(){try{return JSON.parse(localStorage.getItem(storeKey)) || fresh()}catch{return fresh()}}
 let state=load();
@@ -138,7 +161,12 @@ for (let seat=1;seat<=13;seat++){
  const option=node('option',seat===13?'13 號｜教師測試':seat+' 號');
  option.value=String(seat);seatPicker.append(option);
 }
-seatPicker.value=String(state.seat || new URLSearchParams(location.search).get('seat') || '');
+const requestedSeat=Number(new URLSearchParams(location.search).get('seat'));
+if(lesson===6&&requestedSeat>=1&&requestedSeat<=13&&state.seat&&state.seat!==requestedSeat){
+ state={...fresh(),draws:state.draws};
+ save();
+}
+seatPicker.value=String(state.seat || requestedSeat || '');
 const rewardReturn = new URLSearchParams(location.hash.slice(1));
 const rewardStage = rewardReturn.get('stage');
 if (state.sessionId && rewardReturn.get('resume') === state.sessionId &&
@@ -208,11 +236,11 @@ async function newSession(){
  const status=state.deadline?$('sync-status'):$('start-status');
  status.textContent='正在準備本次練習…';
  try{
-   const response=await post('/sentence/start',{seat});
+   const response=await post('/sentence/start',{seat,lesson});
    if(response.status===403&&(await response.json()).error==='vocabulary_required'){
-     const link=node('a','前往 Lesson 5 單字表','text-link');
-     link.href='/lesson/5';
-     status.replaceChildren('請先聽完 Lesson 5 的單字表。 ',link);
+     const link=node('a','前往 Lesson '+lesson+' 單字表','text-link');
+     link.href='/lesson/'+lesson;
+     status.replaceChildren('請先聽完 Lesson '+lesson+' 的單字表。 ',link);
      return;
    }
    if(!response.ok)throw Error('start');
@@ -233,7 +261,7 @@ function scoreText(round){
 }
 function appendSentenceReward(parent,index,round){
  if(state.sessionId&&round.id&&round.answers.length===size&&round.answers.filter(a=>a.correct).length*100>=80*size){
-   parent.append(makeRewardLink({kind:'sentences',id:state.sessionId,stage:String(index),round:round.id,seat:String(state.seat)}));
+   parent.append(makeRewardLink({kind:lesson===6?'sentences6':'sentences',id:state.sessionId,stage:String(index),round:round.id,seat:String(state.seat)}));
  }
 }
 function select(index){
@@ -251,7 +279,7 @@ function makeRound(index){
 function norm(text){
  return text.toLowerCase().normalize('NFKC').replace(/[’‘]/g,"'")
  .replace(/\ba\s*\.\s*m\.?\b\.?/g,'am').replace(/\bp\s*\.\s*m\.?\b\.?/g,'pm')
- .replace(/\b(i'm|it's|isn't|what's|she's)\b/g,m=>({"i'm":'i am',"it's":'it is',"isn't":'is not',"what's":'what is',"she's":'she is'})[m])
+ .replace(/\b(i'm|it's|isn't|what's|she's|there's|aren't)\b/g,m=>({"i'm":'i am',"it's":'it is',"isn't":'is not',"what's":'what is',"she's":'she is',"there's":'there is',"aren't":'are not'})[m])
  .replace(/\blet's\b/g,'let us')
  .replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty)\b/g,(m)=>({zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,twenty:20})[m])
  .replace(/\b(\d{1,2})\s*:\s*(\d\d)\b/g,(_,h,m)=>m==='00'?h:h+' '+m)
@@ -350,7 +378,7 @@ function render(focus=false){
  }
  if(!answer&&focus)heading.focus();
 }
-for(const [english,chinese] of material.slice(0,textbookCount)){
+for(const [english,chinese] of bank.reference||material.slice(0,textbookCount)){
  const row=node('tr'),a=node('td',english);a.lang='en';row.append(a,node('td',chinese));$('reference').append(row);
 }
 $('start').onclick=newSession;
@@ -359,4 +387,5 @@ setInterval(syncScores,8000);
 syncScores();
 setInterval(()=>{if(state.deadline&&!state.finishedAt&&clock()===0&&!pane.dataset.expired){pane.dataset.expired='true';GameSound.play('timeout');render()}if(state.deadline&&Date.now()<state.deadline)delete pane.dataset.expired},250);
 render();
+})();
 </script></body></html>

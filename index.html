@@ -8,7 +8,7 @@
   <script src="/static/game-sound.js" defer></script>
   <script src="/static/reward-link.js" defer></script>
   <script src="/static/speech-input.js?v=1" defer></script>
-  <script src="/static/study.js?v=vocab1" defer></script>
+  <script src="/static/study.js?v=l6sentences1" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -56,10 +56,10 @@
             <span class="task-icon" aria-hidden="true">{{ icons[stage] }}</span><span><strong>{{ name }}</strong><small>{{ hints[stage] }}</small></span>
           </button>
           {% endfor %}
-          {% if lesson_number == 5 %}
           <button type="button" class="task-card tone-sentences" data-stage="sentences" aria-pressed="false">
             <span class="task-icon" aria-hidden="true">{{ icons.sentences }}</span><span><strong>句型練習</strong><small>看懂句型再造句</small></span>
           </button>
+          {% if lesson_number == 5 %}
           <button type="button" class="task-card tone-mixed" data-stage="mixed" aria-pressed="false">
             <span class="task-icon" aria-hidden="true">{{ icons.mixed }}</span><span><strong>綜合測驗</strong><small>挑戰 25 題</small></span>
           </button>
@@ -93,8 +93,8 @@
         {% for stage, name in stages.items() %}
         <button class="tone-{{ stage }}" type="button" data-stage="{{ stage }}"><span class="stage-icon" aria-hidden="true">{{ icons[stage] }}</span> {{ name }} <span class="stage-count">0/{{ questions_per_stage }}</span></button>
         {% endfor %}
+        <a id="study-sentence-link" class="secondary tone-sentences" href="{{ url_for('lesson_six_sentences') if lesson_number == 6 else '/static/sentences.html' }}"><span class="stage-icon" aria-hidden="true">{{ icons.sentences }}</span>句型練習</a>
         {% if lesson_number == 5 %}
-        <a id="study-sentence-link" class="secondary tone-sentences" href="/static/sentences.html"><span class="stage-icon" aria-hidden="true">{{ icons.sentences }}</span>句型練習</a>
         <div class="study-more">
           <a id="study-mixed-link" class="secondary tone-mixed" href="/mixed"><span class="stage-icon" aria-hidden="true">{{ icons.mixed }}</span>綜合測驗</a>
           <a id="study-random-link" class="secondary tone-random" href="/random"><span class="stage-icon" aria-hidden="true">🎲</span>隨機測驗</a>

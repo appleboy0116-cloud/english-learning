@@ -27,7 +27,7 @@ ADVICE = {
     MIXED_LABEL: '先重做本週綜合測驗的錯題，查閱題型明細，再重練錯誤較多的區塊。',
 }
 
-ADVICE.update({'L6 ' + label: ADVICE[label] for label in SKILLS.values()})
+ADVICE.update({'L6 ' + label: ADVICE[label] for label in (*SKILLS.values(), *STAGE_NAMES)})
 
 def friday_of(day):
     return day - timedelta(days=(day.weekday() - 4) % 7)
@@ -84,7 +84,8 @@ def utc_timestamp(value):
 def week_report(db, seat, friday, zone):
     start = int(datetime.combine(friday, time.min, zone).timestamp())
     stop = int(datetime.combine(friday + timedelta(days=7), time.min, zone).timestamp())
-    metrics = {label: new_metric() for label in (*SKILLS.values(), *('L6 ' + label for label in SKILLS.values()), *STAGE_NAMES, MIXED_LABEL, RANDOM_LABEL)}
+    lesson_labels = (*SKILLS.values(), *STAGE_NAMES)
+    metrics = {label: new_metric() for label in (*lesson_labels, *('L6 ' + label for label in lesson_labels), MIXED_LABEL, RANDOM_LABEL)}
     mixed = {label: new_metric() for label in (*SKILLS.values(), *STAGE_NAMES)}
     estimated = 0
 
@@ -109,11 +110,13 @@ def week_report(db, seat, friday, zone):
                 count_answer(metrics['L6 ' + label if row['lesson'] == 6 else label], answer)
 
     sentences = db.execute(
-        'SELECT s.started, r.stage, r.answers FROM sentence_sessions s '
+        'SELECT s.started, s.lesson, r.stage, r.answers FROM sentence_sessions s '
         'JOIN sentence_results r ON r.session_id=s.id WHERE s.seat=? AND s.started<?', (seat, stop),
     )
     for row in sentences:
         label = STAGE_NAMES[row['stage']]
+        if row['lesson'] == 6:
+            label = 'L6 ' + label
         for answer in json.loads(row['answers']):
             if (answer.get('value') or answer.get('correct')) and include(answer, row['started']):
                 count_answer(metrics[label], answer)
@@ -190,7 +193,7 @@ def weekly_leaderboard(db, friday, zone, now, seat_limit, questions_per_stage):
     for row in db.execute(
         'SELECT r.rowid, s.seat, r.stage, r.answers, r.updated FROM sentence_sessions s '
         'JOIN sentence_results r ON r.session_id=s.id '
-        'WHERE s.seat BETWEEN 1 AND ? AND s.started<?', (seat_limit, stop),
+        'WHERE s.seat BETWEEN 1 AND ? AND s.started<? AND s.lesson=5', (seat_limit, stop),
     ):
         items = json.loads(row['answers'])
         if (len(items) == QUESTION_COUNT and all(a.get('value') or a.get('correct') for a in items)):

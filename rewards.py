@@ -21,6 +21,7 @@ STAGE_LABELS = {
     **{f'skills:{stage}': label for stage, label in SKILLS.items()},
     **{f'skills6:{stage}': 'L6 ' + label for stage, label in SKILLS.items()},
     **{f'sentences:{index}': label for index, label in enumerate(STAGE_NAMES)},
+    **{f'sentences6:{index}': 'L6 ' + label for index, label in enumerate(STAGE_NAMES)},
     MIXED_STAGE: '綜合測驗',
     TREASURE_STAGE: '教室英文尋寶',
     'random:all': '隨機測驗',
@@ -89,14 +90,14 @@ def eligible_attempt(db, data, reset_id, cutoff, test_seat, skill_size):
             return None
         answers = [answer for name, answer in json.loads(row['answers']).items() if name.startswith(stage + '-')]
         expected = skill_size
-    elif category == 'sentences':
+    elif category in ('sentences', 'sentences6'):
         round_id = data.get('round')
         if not isinstance(round_id, str) or not re.fullmatch(r'[a-f0-9-]{36}', round_id):
             return None
         row = db.execute(
             'SELECT s.seat, s.reset_id, r.answers FROM sentence_sessions s '
-            'JOIN sentence_results r ON s.id=r.session_id WHERE s.id=? AND r.round_id=? AND r.stage=?',
-            (source, round_id, int(stage)),
+            'JOIN sentence_results r ON s.id=r.session_id WHERE s.id=? AND r.round_id=? AND r.stage=? AND s.lesson=?',
+            (source, round_id, int(stage), 6 if category == 'sentences6' else 5),
         ).fetchone()
         if not row or (row['seat'] != test_seat and row['reset_id'] != reset_id):
             return None
