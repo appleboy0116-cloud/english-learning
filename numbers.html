@@ -43,32 +43,38 @@
       <progress value="{{ [passes, goal]|min }}" max="{{ goal }}" aria-label="數字通過進度"></progress>
       {% if round_data.score is none %}
       <p>英翻中填阿拉伯數字，中翻英填英文拼字。全部寫完後，按「交卷」查看結果。</p>
+      {% if refreshed %}<p role="status">本輪已更新為兩種題型，請依下方題目重新填寫。</p>{% endif %}
       <form action="{{ url_for('submit_numbers') }}" method="post">
         <input type="hidden" name="round" value="{{ round_data.id }}">
+        <input type="hidden" name="question_format" value="mixed">
+        {% for to_english, title in [(false, '英翻中'), (true, '中翻英')] %}
+        <section aria-labelledby="number-type-{{ loop.index }}">
+        <h2 id="number-type-{{ loop.index }}">{{ title }}（{{ per_direction }} 題）</h2>
         <ol class="numbers-grid">
-          {% for prompt in prompts %}
+          {% for prompt in prompts if prompt.to_english == to_english %}
           <li>
             <label>
-              <span>{{ loop.index }}. {{ '中翻英' if prompt.to_english else '英翻中' }}</span>
-              <strong class="numbers-prompt" lang="{{ 'zh-Hant' if prompt.to_english else 'en' }}">{{ prompt.text }}</strong>
+              <strong class="numbers-prompt">{{ loop.index + (per_direction if to_english else 0) }}. <span lang="{{ 'zh-Hant' if to_english else 'en' }}">{{ prompt.text }}</span></strong>
               {% if prompt.to_english %}
-              <input type="text" name="answer-{{ loop.index0 }}" lang="en" autocomplete="off"
+              <input type="text" name="answer-{{ prompt.index }}" lang="en" autocomplete="off"
                      autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" required>
               {% else %}
-              <input type="text" name="answer-{{ loop.index0 }}" inputmode="numeric" autocomplete="off"
+              <input type="text" name="answer-{{ prompt.index }}" inputmode="numeric" autocomplete="off"
                      pattern="[0-9０-９]{1,2}" maxlength="2" required>
               {% endif %}
             </label>
           </li>
           {% endfor %}
         </ol>
+        </section>
+        {% endfor %}
         <button class="primary" type="submit">交卷</button>
       </form>
       {% else %}
       <h2>這一輪答對 {{ round_data.score }}／{{ size }} 題</h2>
       <p>{% if round_data.score == size %}本輪通過！{% else %}訂正後再試一輪。{{ size }} 題全對才算通過。{% endif %}</p>
       <ol class="numbers-grid">
-        {% for prompt in prompts %}
+        {% for prompt in prompts|sort(attribute='to_english') %}
         <li>
           <strong class="numbers-prompt">{{ loop.index }}. <span lang="{{ 'zh-Hant' if prompt.to_english else 'en' }}">{{ prompt.text }}</span></strong>
           {% if prompt.correct %}<p class="score-good">答對了・{{ prompt.expected }}</p>

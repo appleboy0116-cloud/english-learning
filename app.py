@@ -237,7 +237,8 @@ def numbers_page():
         if not rewards.token(round_id):
             abort(404)
         with database() as connection:
-            round_data = connection.execute('SELECT * FROM number_rounds WHERE id=?', (round_id,)).fetchone()
+            row = connection.execute('SELECT * FROM number_rounds WHERE id=?', (round_id,)).fetchone()
+            round_data = number_practice.upgrade_unfinished_round(connection, row)
             if not round_data:
                 abort(404)
             passes = number_practice.pass_count(connection, round_data['seat'])
@@ -245,7 +246,7 @@ def numbers_page():
         answers = json.loads(round_data['answers']) if round_data['answers'] is not None else None
         for index, (number, to_english) in enumerate(questions):
             english = number_practice.english_number(number)
-            prompt = dict(to_english=to_english,
+            prompt = dict(index=index, to_english=to_english,
                           text=number_practice.chinese_number(number) if to_english else english)
             if answers is not None:
                 actual = answers[index]
@@ -255,7 +256,7 @@ def numbers_page():
     return render_template('numbers.html', round_data=round_data, prompts=prompts,
                            passes=passes, goal=number_practice.PASS_GOAL, size=number_practice.ROUND_SIZE,
                            per_direction=number_practice.QUESTIONS_PER_DIRECTION,
-                           test_seat=TEACHER_TEST_SEAT)
+                           test_seat=TEACHER_TEST_SEAT, refreshed=request.args.get('updated') == '1')
 
 
 @app.post('/numbers/start')
@@ -266,10 +267,11 @@ def start_numbers():
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         active = connection.execute(
-            'SELECT id FROM number_rounds WHERE seat=? AND score IS NULL ORDER BY rowid DESC LIMIT 1',
+            'SELECT * FROM number_rounds WHERE seat=? AND score IS NULL ORDER BY rowid DESC LIMIT 1',
             (seat,),
         ).fetchone()
         if active:
+            number_practice.upgrade_unfinished_round(connection, active)
             round_id = active['id']
         else:
             round_id = secrets.token_urlsafe(24)
@@ -286,11 +288,15 @@ def submit_numbers():
         abort(400)
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
-        current = connection.execute('SELECT questions,score FROM number_rounds WHERE id=?', (round_id,)).fetchone()
+        current = connection.execute('SELECT * FROM number_rounds WHERE id=?', (round_id,)).fetchone()
         if not current:
             abort(404)
         if current['score'] is None:
-            questions = number_practice.round_questions(json.loads(current['questions']))
+            data = json.loads(current['questions'])
+            if isinstance(data, list) or request.form.get('question_format') != 'mixed':
+                number_practice.upgrade_unfinished_round(connection, current)
+                return redirect(url_for('numbers_page', round=round_id, updated=1), code=303)
+            questions = number_practice.round_questions(data)
             values = [unicodedata.normalize('NFKC', request.form.get(f'answer-{i}', '').strip())
                       for i in range(len(questions))]
             if any(not value or len(value) > 40 for value in values):
