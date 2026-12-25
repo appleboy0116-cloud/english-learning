@@ -54,29 +54,33 @@ def create_table(db):
     db.execute('CREATE INDEX IF NOT EXISTS number_rounds_seat_score ON number_rounds(seat, score)')
 
 
-def draw_questions(previous=None):
-    questions = random.sample(range(1, 100), ROUND_SIZE)
+def draw_questions(previous=None, excluded=()):
+    pool = [number for number in range(1, 100) if number not in excluded]
+    questions = random.sample(pool, ROUND_SIZE)
     while previous and set(questions) == set(previous):
-        questions = random.sample(range(1, 100), ROUND_SIZE)
-    return mixed_questions(questions)
-
-
-def mixed_questions(questions):
+        questions = random.sample(pool, ROUND_SIZE)
     return {'numbers': questions,
-            'english_indexes': sorted(random.sample(range(ROUND_SIZE), QUESTIONS_PER_DIRECTION))}
+            'english_indexes': sorted(random.sample(range(ROUND_SIZE), QUESTIONS_PER_DIRECTION)),
+            'staged': True}
 
 
 def upgrade_unfinished_round(db, row):
     if row is None or row['score'] is not None:
         return row
     questions = json.loads(row['questions'])
-    if not isinstance(questions, list):
+    if isinstance(questions, dict) and questions.get('staged'):
         return row
+    # Replace questions already exposed by the previous combined page.
+    old_numbers = {number for number, _ in round_questions(questions)}
     db.execute(
         'UPDATE number_rounds SET questions=? WHERE id=? AND score IS NULL AND questions=?',
-        (json.dumps(mixed_questions(questions)), row['id'], row['questions']),
+        (json.dumps(draw_questions(excluded=old_numbers)), row['id'], row['questions']),
     )
     return db.execute('SELECT * FROM number_rounds WHERE id=?', (row['id'],)).fetchone()
+
+
+def active_part(row):
+    return 2 if row['score'] is None and row['answers'] is not None else 1
 
 
 def pass_counts(db):

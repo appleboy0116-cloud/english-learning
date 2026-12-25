@@ -244,7 +244,7 @@ def treasure_hunt():
 
 
 @app.get('/numbers')
-def numbers_page():
+def numbers_page(part=1):
     round_id = request.args.get('round')
     round_data, prompts, passes = None, [], 0
     if round_id:
@@ -256,9 +256,14 @@ def numbers_page():
             if not round_data:
                 abort(404)
             passes = number_practice.pass_count(connection, round_data['seat'])
+        if part != number_practice.active_part(round_data):
+            return redirect(number_round_url(round_data))
         questions = number_practice.round_questions(json.loads(round_data['questions']))
-        answers = json.loads(round_data['answers']) if round_data['answers'] is not None else None
+        finished = round_data['score'] is not None
+        answers = json.loads(round_data['answers']) if finished else None
         for index, (number, to_english) in enumerate(questions):
+            if not finished and to_english != (part == 2):
+                continue
             english = number_practice.english_number(number)
             prompt = dict(index=index, to_english=to_english,
                           text=number_practice.chinese_number(number) if to_english else english)
@@ -267,10 +272,23 @@ def numbers_page():
                 prompt.update(expected=english if to_english else number, actual=actual,
                               correct=number_practice.correct_answer(number, to_english, actual))
             prompts.append(prompt)
+    elif part == 2:
+        return redirect(url_for('numbers_page'))
     return render_template('numbers.html', round_data=round_data, prompts=prompts,
                            passes=passes, goal=number_practice.PASS_GOAL, size=number_practice.ROUND_SIZE,
                            per_direction=number_practice.QUESTIONS_PER_DIRECTION,
-                           test_seat=TEACHER_TEST_SEAT, refreshed=request.args.get('updated') == '1')
+                           test_seat=TEACHER_TEST_SEAT, part=part,
+                           refreshed=request.args.get('updated') == '1')
+
+
+@app.get('/numbers/chinese-to-english')
+def numbers_chinese_to_english():
+    return numbers_page(part=2)
+
+
+def number_round_url(row, **params):
+    endpoint = 'numbers_chinese_to_english' if number_practice.active_part(row) == 2 else 'numbers_page'
+    return url_for(endpoint, round=row['id'], **params)
 
 
 @app.post('/numbers/start')
@@ -285,8 +303,8 @@ def start_numbers():
             (seat,),
         ).fetchone()
         if active:
-            number_practice.upgrade_unfinished_round(connection, active)
-            round_id = active['id']
+            active = number_practice.upgrade_unfinished_round(connection, active)
+            return redirect(number_round_url(active), code=303)
         else:
             round_id = secrets.token_urlsafe(24)
             questions = number_practice.draw_questions(number_practice.latest_questions(connection, seat))
@@ -305,21 +323,29 @@ def submit_numbers():
         current = connection.execute('SELECT * FROM number_rounds WHERE id=?', (round_id,)).fetchone()
         if not current:
             abort(404)
-        if current['score'] is None:
-            data = json.loads(current['questions'])
-            if isinstance(data, list) or request.form.get('question_format') != 'mixed':
-                number_practice.upgrade_unfinished_round(connection, current)
-                return redirect(url_for('numbers_page', round=round_id, updated=1), code=303)
-            questions = number_practice.round_questions(data)
-            values = [unicodedata.normalize('NFKC', request.form.get(f'answer-{i}', '').strip())
-                      for i in range(len(questions))]
-            if any(not value or len(value) > 40 for value in values):
+        if current['score'] is not None:
+            return redirect(number_round_url(current), code=303)
+        current = number_practice.upgrade_unfinished_round(connection, current)
+        part = number_practice.active_part(current)
+        if request.form.get('part') != str(part):
+            return redirect(number_round_url(current, updated=1), code=303)
+        questions = number_practice.round_questions(json.loads(current['questions']))
+        answers = json.loads(current['answers']) if part == 2 else [None] * len(questions)
+        for index, (_, to_english) in enumerate(questions):
+            if to_english != (part == 2):
+                continue
+            value = unicodedata.normalize('NFKC', request.form.get(f'answer-{index}', '').strip())
+            if not value or len(value) > 40:
                 abort(400, description='請填寫每一題，答案最多 40 個字元。')
+            answers[index] = value
+        score = None
+        if part == 2:
             score = sum(number_practice.correct_answer(number, to_english, value)
-                        for (number, to_english), value in zip(questions, values))
-            connection.execute('UPDATE number_rounds SET answers=?, score=? WHERE id=?',
-                               (json.dumps(values), score, round_id))
-    return redirect(url_for('numbers_page', round=round_id), code=303)
+                        for (number, to_english), value in zip(questions, answers))
+        connection.execute('UPDATE number_rounds SET answers=?, score=? WHERE id=?',
+                           (json.dumps(answers), score, round_id))
+        current = connection.execute('SELECT * FROM number_rounds WHERE id=?', (round_id,)).fetchone()
+    return redirect(number_round_url(current), code=303)
 
 
 @app.get('/leaderboard/live')
