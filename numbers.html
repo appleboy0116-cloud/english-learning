@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>數字｜國一英語闖關</title>
   <link rel="stylesheet" href="/static/site.css">
+  <script src="/static/number-timer.js" defer></script>
   <style>
     .numbers-main { max-width: 50rem; }
     .numbers-panel { display: grid; gap: .9rem; }
@@ -17,6 +18,8 @@
     .numbers-panel form { display: grid; gap: .85rem; }
     .numbers-panel .primary { justify-self: start; }
     .numbers-panel .score-good { color: #135c45; }
+    .numbers-clock { position: sticky; top: .5rem; z-index: 1; justify-self: end; padding: .3rem .65rem; border-radius: .65rem; background: #fff2c4; color: #4f3511; font-variant-numeric: tabular-nums; }
+    .numbers-clock[data-urgent="true"] { background: #ffe4de; color: #7b2519; }
   </style>
 </head>
 <body>
@@ -27,6 +30,7 @@
       <h1 id="numbers-title">數字</h1>
       {% if not round_data %}
       <p>每輪從 1–99 隨機抽 {{ size }} 題。先做 {{ per_direction }} 題英翻中，再換頁做 {{ per_direction }} 題中翻英。兩頁都交完才公布成績。</p>
+      <p>整輪共 {{ round_minutes }} 分鐘，換頁和重新整理都會接續倒數。時間到會結算已送出的答案。</p>
       <p>每輪 {{ size }} 題全對算通過一次。累計通過 {{ goal }} 次，並集滿 5 張不同區塊的兌獎券（含「綜合測驗」券），就可以兌換小禮物。</p>
       <form action="{{ url_for('start_numbers') }}" method="post">
         <label for="numbers-seat">選擇座號</label>
@@ -42,6 +46,8 @@
       <p>{{ round_data.seat }} 號・數字通過 <strong>{{ [passes, goal]|min }}／{{ goal }} 次</strong>{% if passes >= goal %}・已完成數字單元{% endif %}</p>
       <progress value="{{ [passes, goal]|min }}" max="{{ goal }}" aria-label="數字通過進度"></progress>
       {% if round_data.score is none %}
+      {% set seconds_left = (remaining_ms + 999) // 1000 %}
+      <p class="numbers-clock" role="timer" data-remaining-ms="{{ remaining_ms }}">剩餘 <strong id="numbers-clock">{{ '%02d:%02d'|format(seconds_left // 60, seconds_left % 60) }}</strong></p>
       <h2>第 {{ part }} 部分・{{ '英翻中' if part == 1 else '中翻英' }}（{{ per_direction }} 題）</h2>
       {% if part == 1 %}
       <p>看英文，填入阿拉伯數字。送出後就會進入下一頁，第一部分的答案會鎖定。</p>
@@ -49,7 +55,7 @@
       <p>看中文數字，填入英文拼字。交卷後會顯示兩部分的成績與答案。</p>
       {% endif %}
       {% if refreshed %}<p role="status">請依這一頁的題目作答。已送出的答案會保留。</p>{% endif %}
-      <form action="{{ url_for('submit_numbers') }}" method="post">
+      <form id="numbers-answers" action="{{ url_for('submit_numbers') }}" method="post">
         <input type="hidden" name="round" value="{{ round_data.id }}">
         <input type="hidden" name="part" value="{{ part }}">
         <ol class="numbers-grid">
@@ -72,12 +78,14 @@
       </form>
       {% else %}
       <h2>這一輪答對 {{ round_data.score }}／{{ size }} 題</h2>
+      {% if expired %}<p role="status">時間到，本輪已結算。未送出的題目列為未作答。</p>{% endif %}
       <p>{% if round_data.score == size %}本輪通過！{% else %}訂正後再試一輪。{{ size }} 題全對才算通過。{% endif %}</p>
       <ol class="numbers-grid">
         {% for prompt in prompts|sort(attribute='to_english') %}
         <li>
           <strong class="numbers-prompt">{{ loop.index }}. <span lang="{{ 'zh-Hant' if prompt.to_english else 'en' }}">{{ prompt.text }}</span></strong>
           {% if prompt.correct %}<p class="score-good">答對了・{{ prompt.expected }}</p>
+          {% elif prompt.actual is none %}<p>未作答・正確答案 <strong>{{ prompt.expected }}</strong></p>
           {% else %}<p>你的答案 {{ prompt.actual }}・正確答案 <strong>{{ prompt.expected }}</strong></p>{% endif %}
         </li>
         {% endfor %}

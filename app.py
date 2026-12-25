@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import math
 import os
 import random
 import re
@@ -247,12 +248,15 @@ def treasure_hunt():
 def numbers_page(part=1):
     round_id = request.args.get('round')
     round_data, prompts, passes = None, [], 0
+    remaining_ms, expired = 0, False
     if round_id:
         if not rewards.token(round_id):
             abort(404)
         with database() as connection:
+            connection.execute('BEGIN IMMEDIATE')
             row = connection.execute('SELECT * FROM number_rounds WHERE id=?', (round_id,)).fetchone()
-            round_data = number_practice.upgrade_unfinished_round(connection, row)
+            now = time.time()
+            round_data = number_practice.check_deadline(connection, row, now)
             if not round_data:
                 abort(404)
             passes = number_practice.pass_count(connection, round_data['seat'])
@@ -261,6 +265,10 @@ def numbers_page(part=1):
         questions = number_practice.round_questions(json.loads(round_data['questions']))
         finished = round_data['score'] is not None
         answers = json.loads(round_data['answers']) if finished else None
+        if finished:
+            expired = None in answers
+        else:
+            remaining_ms = math.ceil((round_data['deadline'] - now) * 1000)
         for index, (number, to_english) in enumerate(questions):
             if not finished and to_english != (part == 2):
                 continue
@@ -277,7 +285,8 @@ def numbers_page(part=1):
     return render_template('numbers.html', round_data=round_data, prompts=prompts,
                            passes=passes, goal=number_practice.PASS_GOAL, size=number_practice.ROUND_SIZE,
                            per_direction=number_practice.QUESTIONS_PER_DIRECTION,
-                           test_seat=TEACHER_TEST_SEAT, part=part,
+                           test_seat=TEACHER_TEST_SEAT, part=part, expired=expired,
+                           round_minutes=number_practice.ROUND_SECONDS // 60, remaining_ms=remaining_ms,
                            refreshed=request.args.get('updated') == '1')
 
 
@@ -303,13 +312,12 @@ def start_numbers():
             (seat,),
         ).fetchone()
         if active:
-            active = number_practice.upgrade_unfinished_round(connection, active)
+            active = number_practice.check_deadline(connection, active, time.time())
             return redirect(number_round_url(active), code=303)
-        else:
-            round_id = secrets.token_urlsafe(24)
-            questions = number_practice.draw_questions(number_practice.latest_questions(connection, seat))
-            connection.execute('INSERT INTO number_rounds(id,seat,questions) VALUES(?,?,?)',
-                               (round_id, seat, json.dumps(questions)))
+        round_id = secrets.token_urlsafe(24)
+        questions = number_practice.draw_questions(number_practice.latest_questions(connection, seat))
+        connection.execute('INSERT INTO number_rounds(id,seat,questions,deadline) VALUES(?,?,?,?)',
+                           (round_id, seat, json.dumps(questions), time.time() + number_practice.ROUND_SECONDS))
     return redirect(url_for('numbers_page', round=round_id), code=303)
 
 
@@ -321,11 +329,11 @@ def submit_numbers():
     with database() as connection:
         connection.execute('BEGIN IMMEDIATE')
         current = connection.execute('SELECT * FROM number_rounds WHERE id=?', (round_id,)).fetchone()
+        current = number_practice.check_deadline(connection, current, time.time())
         if not current:
             abort(404)
         if current['score'] is not None:
             return redirect(number_round_url(current), code=303)
-        current = number_practice.upgrade_unfinished_round(connection, current)
         part = number_practice.active_part(current)
         if request.form.get('part') != str(part):
             return redirect(number_round_url(current, updated=1), code=303)
@@ -340,8 +348,7 @@ def submit_numbers():
             answers[index] = value
         score = None
         if part == 2:
-            score = sum(number_practice.correct_answer(number, to_english, value)
-                        for (number, to_english), value in zip(questions, answers))
+            score = number_practice.score_round(questions, answers)
         connection.execute('UPDATE number_rounds SET answers=?, score=? WHERE id=?',
                            (json.dumps(answers), score, round_id))
         current = connection.execute('SELECT * FROM number_rounds WHERE id=?', (round_id,)).fetchone()
