@@ -99,10 +99,12 @@
         {% for number, tickets in rows.items() %}
           {% set mixed = tickets | selectattr('is_mixed') | first %}
           {% set passes = number_passes.get(number, 0) %}
+          {% set gift = redeemed_gifts.get(number) %}
           <section class="reward-record">
             <h3>{{ number }} 號{% if number == test_seat %}｜教師測試{% endif %}</h3>
             <p>可用 <strong>{{ tickets|length }}</strong> 張・{{ '已集到綜合測驗券' if mixed else '尚缺綜合測驗券' }}</p>
             <p>數字單元 <strong>{{ [passes, number_goal]|min }}／{{ number_goal }} 次</strong>{% if passes >= number_goal %}・已完成{% endif %}</p>
+            {% if gift %}<p><strong>已兌換 {{ gift.count }} 次</strong>・最近一次 {{ gift.latest }}</p>{% endif %}
             {% if tickets %}
             <ul>
               {% for ticket in tickets %}
@@ -124,16 +126,13 @@
               </details>
             {% endif %}
             {% if tickets|length >= ticket_goal and mixed and passes >= number_goal and number != test_seat %}
-              <details>
-                <summary>可兌換小禮物</summary>
-                <p>確認後會核銷綜合測驗券及最早取得的其他 {{ ticket_goal - 1 }} 張券，並從清單移除。</p>
+                <p>發放禮物後按「已兌換」，就會核銷 {{ ticket_goal }} 張券。</p>
                 <form method="post" action="{{ url_for('redeem_reward') }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <input type="hidden" name="seat" value="{{ number }}">
                   <input type="hidden" name="first_game" value="{{ mixed.game_id }}">
-                  <button type="submit" class="primary">確認已發放禮物</button>
+                  <button type="submit" class="primary">已兌換</button>
                 </form>
-              </details>
             {% endif %}
           </section>
         {% endfor %}

@@ -241,12 +241,20 @@ def numbers_page():
             if not round_data:
                 abort(404)
             passes = number_practice.pass_count(connection, round_data['seat'])
-        questions = json.loads(round_data['questions'])
+        questions = number_practice.round_questions(json.loads(round_data['questions']))
         answers = json.loads(round_data['answers']) if round_data['answers'] is not None else None
-        prompts = [(number_practice.english_number(value), value if answers is not None else None,
-                    answers[index] if answers is not None else None) for index, value in enumerate(questions)]
+        for index, (number, to_english) in enumerate(questions):
+            english = number_practice.english_number(number)
+            prompt = dict(to_english=to_english,
+                          text=number_practice.chinese_number(number) if to_english else english)
+            if answers is not None:
+                actual = answers[index]
+                prompt.update(expected=english if to_english else number, actual=actual,
+                              correct=number_practice.correct_answer(number, to_english, actual))
+            prompts.append(prompt)
     return render_template('numbers.html', round_data=round_data, prompts=prompts,
                            passes=passes, goal=number_practice.PASS_GOAL, size=number_practice.ROUND_SIZE,
+                           per_direction=number_practice.QUESTIONS_PER_DIRECTION,
                            test_seat=TEACHER_TEST_SEAT)
 
 
@@ -282,15 +290,15 @@ def submit_numbers():
         if not current:
             abort(404)
         if current['score'] is None:
-            questions = json.loads(current['questions'])
+            questions = number_practice.round_questions(json.loads(current['questions']))
             values = [unicodedata.normalize('NFKC', request.form.get(f'answer-{i}', '').strip())
                       for i in range(len(questions))]
-            if any(not re.fullmatch(r'[0-9]{1,2}', value) for value in values):
-                abort(400, description='請每一題都填入一至兩位阿拉伯數字。')
-            answers = [int(value) for value in values]
-            score = sum(value == expected for value, expected in zip(answers, questions))
+            if any(not value or len(value) > 40 for value in values):
+                abort(400, description='請填寫每一題，答案最多 40 個字元。')
+            score = sum(number_practice.correct_answer(number, to_english, value)
+                        for (number, to_english), value in zip(questions, values))
             connection.execute('UPDATE number_rounds SET answers=?, score=? WHERE id=?',
-                               (json.dumps(answers), score, round_id))
+                               (json.dumps(values), score, round_id))
     return redirect(url_for('numbers_page', round=round_id), code=303)
 
 
@@ -1154,6 +1162,11 @@ def teacher_reward_records(seat):
         connection.execute('BEGIN IMMEDIATE')
         rewards.recover_unissued_tickets(connection, time.time())
         number_passes = number_practice.pass_counts(connection)
+        redeemed_gifts = {row['seat']: dict(count=row['count'], latest=taipei_time(row['latest']))
+                          for row in connection.execute(
+                              'SELECT seat, COUNT(*) AS count, MAX(redeemed) AS latest '
+                              'FROM reward_gifts WHERE (? IS NULL OR seat=?) GROUP BY seat', (seat, seat)
+                          )}
         tickets = connection.execute(
             'SELECT t.*, r.hits FROM available_reward_tickets t '
             'LEFT JOIN reward_games r ON r.id=t.game_id '
@@ -1185,6 +1198,7 @@ def teacher_reward_records(seat):
         ))
     return render_template('admin.html', mode='rewards', rows=rows, seat=seat, recent_games=recent_games,
                            number_passes=number_passes, number_goal=number_practice.PASS_GOAL,
+                           redeemed_gifts=redeemed_gifts,
                            hit_goal=rewards.HIT_GOAL, ticket_goal=rewards.TICKET_GOAL, redeemed=request.args.get('redeemed'),
                            test_seat=TEACHER_TEST_SEAT,
                            student_url=STUDENT_SITE_URL, csrf_token=session['teacher_csrf'])

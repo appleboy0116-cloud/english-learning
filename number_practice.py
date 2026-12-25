@@ -1,8 +1,10 @@
 import json
 import random
+import re
 
 ROUND_SIZE = 10
 PASS_GOAL = 5
+QUESTIONS_PER_DIRECTION = ROUND_SIZE // 2
 
 ONES = ('', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
         'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
@@ -15,6 +17,28 @@ def english_number(number):
         return ONES[number]
     tens, ones = divmod(number, 10)
     return TENS[tens] if not ones else f'{TENS[tens]}-{ONES[ones]}'
+
+
+def chinese_number(number):
+    digits = '零一二三四五六七八九'
+    tens, ones = divmod(number, 10)
+    if not tens:
+        return digits[ones]
+    return (digits[tens] if tens > 1 else '') + '十' + (digits[ones] if ones else '')
+
+
+def round_questions(data):
+    if isinstance(data, list):
+        return [(number, False) for number in data]
+    english = set(data['english_indexes'])
+    return [(number, index in english) for index, number in enumerate(data['numbers'])]
+
+
+def correct_answer(number, to_english, answer):
+    if not to_english:
+        return bool(re.fullmatch(r'[0-9]{1,2}', str(answer))) and int(answer) == number
+    normalized = re.sub(r'[\s\u2010\u2011\u2013-]+', ' ', answer.strip().casefold())
+    return normalized == english_number(number).replace('-', ' ')
 
 
 def create_table(db):
@@ -34,7 +58,8 @@ def draw_questions(previous=None):
     questions = random.sample(range(1, 100), ROUND_SIZE)
     while previous and set(questions) == set(previous):
         questions = random.sample(range(1, 100), ROUND_SIZE)
-    return questions
+    return {'numbers': questions,
+            'english_indexes': sorted(random.sample(range(ROUND_SIZE), QUESTIONS_PER_DIRECTION))}
 
 
 def pass_counts(db):
@@ -53,4 +78,4 @@ def latest_questions(db, seat):
     previous = db.execute(
         'SELECT questions FROM number_rounds WHERE seat=? ORDER BY rowid DESC LIMIT 1', (seat,)
     ).fetchone()
-    return json.loads(previous['questions']) if previous else None
+    return [number for number, _ in round_questions(json.loads(previous['questions']))] if previous else None

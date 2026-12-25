@@ -26,7 +26,7 @@
     <section class="panel numbers-panel" aria-labelledby="numbers-title">
       <h1 id="numbers-title">數字</h1>
       {% if not round_data %}
-      <p>每輪從 1–99 隨機抽出 {{ size }} 個英文數字。看英文，填入阿拉伯數字，例如 <span lang="en">twenty-one</span> 要填 <strong>21</strong>。</p>
+      <p>每輪從 1–99 隨機抽 {{ size }} 題，英翻中、中翻英各 {{ per_direction }} 題。英翻中看 <span lang="en">twenty-one</span> 填 <strong>21</strong>。中翻英看「四十六」填 <strong lang="en">forty-six</strong>。</p>
       <p>每輪 {{ size }} 題全對算通過一次。累計通過 {{ goal }} 次，並集滿 5 張不同區塊的兌獎券（含「綜合測驗」券），就可以兌換小禮物。</p>
       <form action="{{ url_for('start_numbers') }}" method="post">
         <label for="numbers-seat">選擇座號</label>
@@ -42,16 +42,22 @@
       <p>{{ round_data.seat }} 號・數字通過 <strong>{{ [passes, goal]|min }}／{{ goal }} 次</strong>{% if passes >= goal %}・已完成數字單元{% endif %}</p>
       <progress value="{{ [passes, goal]|min }}" max="{{ goal }}" aria-label="數字通過進度"></progress>
       {% if round_data.score is none %}
-      <p>看英文，填入阿拉伯數字。全部寫完後，按「交卷」查看結果。</p>
+      <p>英翻中填阿拉伯數字，中翻英填英文拼字。全部寫完後，按「交卷」查看結果。</p>
       <form action="{{ url_for('submit_numbers') }}" method="post">
         <input type="hidden" name="round" value="{{ round_data.id }}">
         <ol class="numbers-grid">
-          {% for prompt, _, _ in prompts %}
+          {% for prompt in prompts %}
           <li>
             <label>
-              <strong class="numbers-prompt">{{ loop.index }}. <span lang="en">{{ prompt }}</span></strong>
+              <span>{{ loop.index }}. {{ '中翻英' if prompt.to_english else '英翻中' }}</span>
+              <strong class="numbers-prompt" lang="{{ 'zh-Hant' if prompt.to_english else 'en' }}">{{ prompt.text }}</strong>
+              {% if prompt.to_english %}
+              <input type="text" name="answer-{{ loop.index0 }}" lang="en" autocomplete="off"
+                     autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" required>
+              {% else %}
               <input type="text" name="answer-{{ loop.index0 }}" inputmode="numeric" autocomplete="off"
                      pattern="[0-9０-９]{1,2}" maxlength="2" required>
+              {% endif %}
             </label>
           </li>
           {% endfor %}
@@ -62,11 +68,11 @@
       <h2>這一輪答對 {{ round_data.score }}／{{ size }} 題</h2>
       <p>{% if round_data.score == size %}本輪通過！{% else %}訂正後再試一輪。{{ size }} 題全對才算通過。{% endif %}</p>
       <ol class="numbers-grid">
-        {% for prompt, expected, actual in prompts %}
+        {% for prompt in prompts %}
         <li>
-          <strong class="numbers-prompt">{{ loop.index }}. <span lang="en">{{ prompt }}</span></strong>
-          {% if actual == expected %}<p class="score-good">答對了・{{ expected }}</p>
-          {% else %}<p>你的答案 {{ actual }}・正確答案 <strong>{{ expected }}</strong></p>{% endif %}
+          <strong class="numbers-prompt">{{ loop.index }}. <span lang="{{ 'zh-Hant' if prompt.to_english else 'en' }}">{{ prompt.text }}</span></strong>
+          {% if prompt.correct %}<p class="score-good">答對了・{{ prompt.expected }}</p>
+          {% else %}<p>你的答案 {{ prompt.actual }}・正確答案 <strong>{{ prompt.expected }}</strong></p>{% endif %}
         </li>
         {% endfor %}
       </ol>
