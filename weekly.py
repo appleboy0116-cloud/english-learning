@@ -27,7 +27,8 @@ ADVICE = {
     MIXED_LABEL: '先重做本週綜合測驗的錯題，查閱題型明細，再重練錯誤較多的區塊。',
 }
 
-ADVICE.update({'L6 ' + label: ADVICE[label] for label in (*SKILLS.values(), *STAGE_NAMES)})
+ADVICE.update({'L6 ' + label: ADVICE[label] for label in (*SKILLS.values(), *STAGE_NAMES, MIXED_LABEL, RANDOM_LABEL)})
+ADVICE['L6 寫作'] = ADVICE['書寫']
 
 def friday_of(day):
     return day - timedelta(days=(day.weekday() - 4) % 7)
@@ -85,8 +86,9 @@ def week_report(db, seat, friday, zone):
     start = int(datetime.combine(friday, time.min, zone).timestamp())
     stop = int(datetime.combine(friday + timedelta(days=7), time.min, zone).timestamp())
     lesson_labels = (*SKILLS.values(), *STAGE_NAMES)
-    metrics = {label: new_metric() for label in (*lesson_labels, *('L6 ' + label for label in lesson_labels), MIXED_LABEL, RANDOM_LABEL)}
-    mixed = {label: new_metric() for label in (*SKILLS.values(), *STAGE_NAMES)}
+    metrics = {label: new_metric() for label in (*lesson_labels, MIXED_LABEL, RANDOM_LABEL,
+                                                 *('L6 ' + label for label in (*lesson_labels, MIXED_LABEL, RANDOM_LABEL)))}
+    mixed = {label: new_metric() for label in (*lesson_labels, *('L6 ' + label for label in lesson_labels))}
     estimated = 0
 
     def include(answer, fallback):
@@ -122,19 +124,22 @@ def week_report(db, seat, friday, zone):
                 count_answer(metrics[label], answer)
 
     exams = db.execute(
-        "SELECT started, questions, answers FROM mixed_exams WHERE seat=? AND started < datetime(?, 'unixepoch')",
+        "SELECT started, lesson, questions, answers FROM mixed_exams WHERE seat=? AND started < datetime(?, 'unixepoch')",
         (seat, stop),
     )
     for row in exams:
         fallback = utc_timestamp(row['started'])
         questions = json.loads(row['questions'])
         exam_label = RANDOM_LABEL if len(questions) == RANDOM_SIZE else MIXED_LABEL
+        mixed_mode = exam_label == MIXED_LABEL
+        prefix = 'L6 ' if row['lesson'] == 6 else ''
         for question, answer in zip(questions, json.loads(row['answers'])):
             if not include(answer, fallback):
                 continue
-            count_answer(metrics[exam_label], answer)
-            label = question.get('title')
-            if exam_label == MIXED_LABEL and label in mixed:
+            count_answer(metrics[prefix + exam_label], answer)
+            title = question.get('title') or ''
+            label = prefix + ('書寫' if title == '寫作' else title)
+            if mixed_mode and label in mixed:
                 count_answer(mixed[label], answer)
 
     rows = [summarize(label, metric) for label, metric in metrics.items()]
@@ -202,7 +207,7 @@ def weekly_leaderboard(db, friday, zone, now, seat_limit, questions_per_stage):
 
     for exam in db.execute(
         "SELECT rowid, seat, started, deadline, questions, answers FROM mixed_exams "
-        "WHERE seat BETWEEN 1 AND ? AND started < datetime(?, 'unixepoch')", (seat_limit, stop),
+        "WHERE seat BETWEEN 1 AND ? AND started < datetime(?, 'unixepoch') AND lesson=5", (seat_limit, stop),
     ):
         items = json.loads(exam['answers'])
         size = len(json.loads(exam['questions']))

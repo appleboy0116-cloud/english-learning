@@ -15,6 +15,7 @@ UNLOCK_SCORE = 80
 STEP_MS = 700
 HOLE_COUNT = 9
 MIXED_STAGE = 'mixed:all'
+MIXED_STAGES = (MIXED_STAGE, 'mixed6:all')
 TREASURE_STAGE = 'treasure:all'
 ROUND_COUNT = (PLAY_SECONDS * 1000 + STEP_MS - 1) // STEP_MS
 STAGE_LABELS = {
@@ -23,8 +24,10 @@ STAGE_LABELS = {
     **{f'sentences:{index}': label for index, label in enumerate(STAGE_NAMES)},
     **{f'sentences6:{index}': 'L6 ' + label for index, label in enumerate(STAGE_NAMES)},
     MIXED_STAGE: '綜合測驗',
+    'mixed6:all': 'L6 綜合測驗',
     TREASURE_STAGE: '教室英文尋寶',
     'random:all': '隨機測驗',
+    'random6:all': 'L6 隨機測驗',
 }
 
 
@@ -105,11 +108,13 @@ def eligible_attempt(db, data, reset_id, cutoff, test_seat, skill_size):
         answers = [item for item in json.loads(row['answers']) if item['value']]
         expected = QUESTION_COUNT
     else:
-        row = db.execute('SELECT seat, reset_id, questions, answers, deadline FROM mixed_exams WHERE id=?', (source,)).fetchone()
+        lesson = 6 if category.endswith('6') else 5
+        row = db.execute('SELECT seat, reset_id, questions, answers, deadline FROM mixed_exams WHERE id=? AND lesson=?',
+                         (source, lesson)).fetchone()
         if not row or (row['seat'] != test_seat and row['reset_id'] != reset_id):
             return None
         answers = json.loads(row['answers'])
-        expected = RANDOM_SIZE if category == 'random' else EXAM_SIZE
+        expected = RANDOM_SIZE if category in ('random', 'random6') else EXAM_SIZE
         if len(json.loads(row['questions'])) != expected:
             return None
         if row['deadline'] and row['deadline'] <= time.time():
@@ -145,7 +150,7 @@ def player_summary(db, game):
         'count': len(keys),
         'ticket_count': len(tickets),
         'stages': [STAGE_LABELS[key] for key in keys],
-        'has_mixed': MIXED_STAGE in keys,
+        'has_mixed': any(stage in MIXED_STAGES for stage in keys),
         'numbers_ready': pass_count(db, game['seat']) >= PASS_GOAL,
     }
 
@@ -254,10 +259,10 @@ def redeem_tickets(db, seat, first_game):
         return False
     unused = db.execute(
         'SELECT game_id, stage FROM available_reward_tickets WHERE seat=? '
-        'ORDER BY (stage=?) DESC, earned, game_id LIMIT ?',
-        (seat, MIXED_STAGE, TICKET_GOAL),
+        'ORDER BY (stage IN (?,?)) DESC, earned, game_id LIMIT ?',
+        (seat, *MIXED_STAGES, TICKET_GOAL),
     ).fetchall()
-    if len(unused) != TICKET_GOAL or unused[0]['stage'] != MIXED_STAGE or unused[0]['game_id'] != first_game:
+    if len(unused) != TICKET_GOAL or unused[0]['stage'] not in MIXED_STAGES or unused[0]['game_id'] != first_game:
         return False
     gift_id = db.execute('INSERT INTO reward_gifts(seat) VALUES(?)', (seat,)).lastrowid
     db.executemany(

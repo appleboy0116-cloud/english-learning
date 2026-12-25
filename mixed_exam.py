@@ -1,7 +1,8 @@
 import random
 
 from lesson import WORDS
-from sentence_scores import BANK, STAGE_NAMES, normalize_sentence, sentence_answer_key
+from lesson6 import WORDS as WORDS6
+from sentence_scores import LESSON_BANKS, STAGE_NAMES, normalize_sentence, sentence_answer_key
 
 EXAM_SIZE = 25
 RANDOM_SIZE = 20
@@ -9,18 +10,22 @@ EXAM_SECONDS = 600
 SKILLS = {'listen': '聽力', 'speak': '口說', 'read': '閱讀', 'write': '書寫'}
 
 
-def make_exam(previous, size=EXAM_SIZE):
+def make_exam(previous, size=EXAM_SIZE, lesson=5):
     if size not in (EXAM_SIZE, RANDOM_SIZE):
         raise ValueError("Invalid exam size")
+    vocab = WORDS6 if lesson == 6 else WORDS
+    bank = LESSON_BANKS[lesson]
     per_skill = 2 if size == RANDOM_SIZE else 3
     old_words = {q['source'] for q in previous if q['kind'] in SKILLS}
-    words = iter(random.sample([i for i in range(len(WORDS)) if i not in old_words], per_skill * len(SKILLS)))
-    meanings = sorted({word[1] for word in WORDS})
+    words = iter(random.sample([i for i in range(len(vocab)) if i not in old_words], per_skill * len(SKILLS)))
+    meanings = sorted({word[1] for word in vocab})
     questions = []
     for kind, title in SKILLS.items():
+        if lesson == 6 and kind == 'write':
+            title = '寫作'
         for _ in range(per_skill):
             index = next(words)
-            word, meaning, category, sentence = WORDS[index]
+            word, meaning, category, sentence = vocab[index]
             question = {'kind': kind, 'title': title, 'source': index, 'expected': word}
             if kind in ('listen', 'read'):
                 question['expected'] = meaning
@@ -38,17 +43,17 @@ def make_exam(previous, size=EXAM_SIZE):
     used = {q['source'] for q in previous if q['kind'] not in SKILLS}
     shorter = set(random.sample(range(len(STAGE_NAMES)), 3 if size == RANDOM_SIZE else 2))
     for stage, title in enumerate(STAGE_NAMES):
-        pool = [i for i in BANK['stages'][stage]['ids'] if i not in used]
+        pool = [i for i in bank['stages'][stage]['ids'] if i not in used]
         for index in random.sample(pool, 2 if stage in shorter else 3):
             used.add(index)
-            prompt, expected, alternatives = sentence_answer_key(stage, index)
+            prompt, expected, alternatives = sentence_answer_key(stage, index, lesson)
             kind = 'choice' if stage == 1 else 'order' if stage == 4 else 'sentence'
             question = dict(kind=kind, title=title, source=index, prompt=prompt,
                             expected=expected, alternatives=alternatives)
             if stage == 0:
-                question['hint'] = BANK['material'][index][4]
+                question['hint'] = bank['material'][index][4]
             if stage == 1:
-                question['options'] = [expected, *BANK['material'][index][3]]
+                question['options'] = [expected, *bank['material'][index][3]]
                 random.shuffle(question['options'])
             if stage == 4:
                 parts = expected.split()
@@ -65,7 +70,7 @@ def public_question(question):
             if key not in {'expected', 'alternatives', 'source', 'review'}}
 
 
-def answer_exam_question(question, value, normalize_word):
+def answer_exam_question(question, value, normalize_word, lesson=5):
     if not value:
         return False
     expected = question['expected']
@@ -76,6 +81,10 @@ def answer_exam_question(question, value, normalize_word):
     accepted = {normalize_word(expected)}
     if expected == 'everyone':
         accepted.add('everybody')
+    if lesson == 6 and expected == 'show ... around':
+        accepted.update(normalize_word(item) for item in ('show someone around', 'show me around', 'show you around'))
+    if lesson == 6 and expected == 'a lot of':
+        accepted.add('lots of')
     if question['kind'] == 'speak':
         accepted |= {' '.join(spelling) for spelling in accepted if spelling in ('am', 'pm')}
     return normalize_word(value) in accepted

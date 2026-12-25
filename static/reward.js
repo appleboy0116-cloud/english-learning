@@ -229,7 +229,7 @@ document.addEventListener('keydown', event => {
   if (!event.repeat && /^[1-9]$/.test(event.key)) hit(Number(event.key) - 1);
 });
 // Use an ordinary same-tab link: mobile browsers may refuse window.close().
-const returnPaths = {skills: '/lesson/5', skills6: '/lesson/6', sentences: '/static/sentences.html', sentences6: '/lesson/6/sentences', mixed: '/mixed', random: '/random'};
+const returnPaths = {skills: '/lesson/5', skills6: '/lesson/6', sentences: '/static/sentences.html', sentences6: '/lesson/6/sentences', mixed: '/mixed', random: '/random', mixed6: '/lesson/6/mixed', random6: '/lesson/6/random'};
 const returnPath = Object.prototype.hasOwnProperty.call(returnPaths, attempt.kind) ? returnPaths[attempt.kind] : '/lesson/5';
 const returnParams = new URLSearchParams();
 if (/^[A-Za-z0-9_-]{32}$/.test(attempt.id || '') && Object.prototype.hasOwnProperty.call(returnPaths, attempt.kind)) {

@@ -12,14 +12,14 @@ const answers = new Map();
 const heard = new Set();
 const vocabProgress = byId('vocab-progress');
 const vocabTotal = vocabProgress.max;
-const sentenceLink = byId('study-sentence-link');
-const practiceLinks = {
-  sentences: [sentenceLink, sentenceLink.getAttribute('href'), '句型練習'],
-  ...(lesson === 5 ? {
-    mixed: [byId('study-mixed-link'), '/mixed', '綜合測驗'],
-    random: [byId('study-random-link'), '/random', '隨機測驗'],
-  } : {}),
-};
+const practiceLinks = Object.fromEntries([
+  ['sentences', 'sentence', '句型練習'],
+  ['mixed', 'mixed', '綜合測驗'],
+  ['random', 'random', '隨機測驗'],
+].map(([stage, key, name]) => {
+  const link = byId(`study-${key}-link`);
+  return [stage, [link, link.getAttribute('href'), name]];
+}));
 let questions;
 let runId;
 let activeSeat;

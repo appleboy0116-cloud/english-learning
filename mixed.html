@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ "隨機測驗" if random_exam else "綜合測驗" }}｜國一英語闖關</title>
+  <title>L{{ lesson_number }} {{ "隨機測驗" if random_exam else "綜合測驗" }}｜國一英語闖關</title>
   <link rel="stylesheet" href="/static/site.css">
   <script src="/static/game-sound.js" defer></script>
   <script src="/static/reward-link.js" defer></script>
   <script src="/static/speech-input.js?v=1" defer></script>
-  <script src="/static/mixed.js?v=vocab1" defer></script>
+  <script src="/static/mixed.js?v=l6exams1" defer></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Aa</span> 英語闖關</a>
     <div class="topbar-actions">
       <button type="button" class="secondary" data-game-sound aria-label="操作音效" hidden>音效</button>
-      <a class="text-link" href="/lesson/5">回 L5 首頁</a>
+      <a class="text-link" href="/lesson/{{ lesson_number }}">回 L{{ lesson_number }} 首頁</a>
     </div>
   </header>
-  <main data-exam-kind="{{ 'random' if random_exam else 'mixed' }}">
+  <main data-exam-kind="{{ 'random' if random_exam else 'mixed' }}" data-lesson="{{ lesson_number }}">
     <section class="panel quiz-panel">
-      <h1>{{ "隨機測驗" if random_exam else "綜合測驗" }}</h1>
+      <h1>L{{ lesson_number }} {{ "隨機測驗" if random_exam else "綜合測驗" }}</h1>
       <div id="exam-intro">
         <p>聽說讀寫與五種句型｜共 {{ question_count }} 題{% if random_exam %}・每題 5 分{% endif %}・限時 {{ minutes }} 分鐘・滿分 100 分</p>
         <form id="exam-start" class="controls">

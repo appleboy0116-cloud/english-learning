@@ -9,8 +9,11 @@ const progress = byId('exam-progress');
 const count = byId('exam-count');
 const clock = byId('exam-clock');
 const status = byId('exam-status');
-const examKind = document.querySelector('main').dataset.examKind || 'mixed';
-const storageKey = 'lesson5-' + examKind + '-exam';
+const {examKind, lesson} = document.querySelector('main').dataset;
+const lessonPath = '/lesson/' + lesson;
+const examPath = (lesson === '6' ? lessonPath : '') + '/' + examKind;
+const rewardKind = lesson === '6' ? examKind + '6' : examKind;
+const storageKey = 'lesson' + lesson + '-' + examKind + '-exam';
 const points = 100 / count.max;
 let examId;
 let snapshot;
@@ -74,7 +77,7 @@ async function request(path, payload) {
     signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10000) : undefined,
   });
   if (response.status === 403 && (await response.json()).error === 'vocabulary_required') {
-    const error = Error('請先聽完 Lesson 5 的單字表。');
+    const error = Error('請先聽完 Lesson ' + lesson + ' 的單字表。');
     error.vocabularyRequired = true;
     throw error;
   }
@@ -120,7 +123,7 @@ function render(data) {
     }
     review.append(element('summary', '查看逐題結果'), list);
     panel.append(title, score);
-    if (metrics.score >= 80 && examId) panel.append(makeRewardLink({kind: examKind, id: examId, stage: 'all'}));
+    if (metrics.score >= 80 && examId) panel.append(makeRewardLink({kind: rewardKind, id: examId, stage: 'all'}));
     panel.append(review, button('再測一次', () => {
       history.replaceState(null, '', location.pathname + location.search);
       render(null);
@@ -165,7 +168,7 @@ function showChoices(q) {
       stopMedia();
       status.textContent = '';
       player.disabled = true;
-      audio = new Audio('/static/audio/' + q.audio + '.mp3');
+      audio = new Audio((lesson === '6' ? lessonPath + '/audio/' : '/static/audio/') + q.audio + '.mp3');
       audio.onended = () => {
         if (!player.isConnected || busy) return;
         player.disabled = false;
@@ -447,7 +450,7 @@ async function update(payload, retry) {
   panel.querySelectorAll('button, input').forEach(control => { control.disabled = true; });
   status.textContent = '讀取中…';
   try {
-    const data = await request('/' + examKind + (payload.seat ? '/start' : '/state'), payload);
+    const data = await request(examPath + (payload.seat ? '/start' : '/state'), payload);
     if (data?.id) {
       history.replaceState(null, '', location.pathname + location.search);
       examId = data.id;
@@ -460,8 +463,8 @@ async function update(payload, retry) {
     if (!data) status.textContent = '測驗已失效，請重新開始。';
   } catch (error) {
     if (error.vocabularyRequired) {
-      const link = element('a', '前往 Lesson 5 單字表', 'text-link');
-      link.href = '/lesson/5';
+      const link = element('a', '前往 Lesson ' + lesson + ' 單字表', 'text-link');
+      link.href = lessonPath;
       status.replaceChildren(error.message, ' ', link);
     } else {
       status.textContent = '連線失敗。已儲存的答案會保留。';
