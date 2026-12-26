@@ -1,18 +1,23 @@
-      {% if rankings %}
-      <table class="leaderboard-table">
-        <thead><tr><th scope="col">名次</th><th scope="col">座號</th><th scope="col">L5 平均</th><th scope="col">L6 平均</th><th scope="col">均衡總分</th></tr></thead>
-        <tbody>
-          {% for row in rankings %}
-          <tr class="rank-{{ row.rank }}">
-            <td>{% if row.rank == 1 %}🥇{% elif row.rank == 2 %}🥈{% elif row.rank == 3 %}🥉{% endif %} {{ row.rank }}</td>
-            <th scope="row">{{ row.seat }} 號</th>
-            <td>{{ '%.2f'|format(row.l5) }}</td>
-            <td>{{ '%.2f'|format(row.l6) }}</td>
-            <td><strong>{{ '%.2f'|format(row.score) }}</strong></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}
-      <p class="leaderboard-empty">本週尚無達到入榜標準的紀錄。完成 L5、L6 全部指定練習，再挑戰進榜吧！</p>
-      {% endif %}
+<div class="leaderboard-grid">
+  {% for lesson, rows in rankings.items() %}
+  <section class="leaderboard-course" aria-labelledby="leaderboard-lesson-{{ lesson }}">
+    <h3 id="leaderboard-lesson-{{ lesson }}">Lesson {{ lesson }} 排行榜</h3>
+    {% if rows %}
+    <table class="leaderboard-table">
+      <thead><tr><th scope="col">名次</th><th scope="col">座號</th><th scope="col">本課平均</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr class="rank-{{ row.rank }}">
+          <td>{% if row.rank == 1 %}🥇{% elif row.rank == 2 %}🥈{% elif row.rank == 3 %}🥉{% endif %} {{ row.rank }}</td>
+          <th scope="row">{{ row.seat }} 號</th>
+          <td><strong>{{ '%.2f'|format(row.score) }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="leaderboard-empty">本週尚無達到本課入榜標準的紀錄。</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>

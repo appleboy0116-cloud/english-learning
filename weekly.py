@@ -162,22 +162,24 @@ LEADERBOARD_RATE = 75
 
 
 def weekly_leaderboard(db, friday, zone, now, seat_limit, questions_per_stage):
-    """Equal weighting by lesson; each required item uses the latest completed result."""
+    """Rank each lesson independently using its latest completed results."""
     start = datetime.combine(friday, time.min, zone).timestamp()
     stop = datetime.combine(friday + timedelta(days=7), time.min, zone).timestamp()
     latest = {}
-    l5_skills = [(5, skill) for skill in SKILLS]
-    l6_skills = [(6, skill) for skill in SKILLS]
     sentence_keys = [(5, 'sentence', stage) for stage in range(len(STAGE_NAMES))]
-    exam_keys = [(5, 'mixed'), (5, 'random')]
-    required = set(l5_skills + l6_skills + sentence_keys + exam_keys)
+    sections = {
+        5: [[(5, skill)] for skill in SKILLS] + [sentence_keys, [(5, 'mixed')], [(5, 'random')]],
+        6: [[(6, skill)] for skill in SKILLS],
+    }
+    required = {lesson: {key for section in groups for key in section}
+                for lesson, groups in sections.items()}
 
     def completed_at(answers, fallback):
         return max((a['answered_at'] for a in answers if a.get('answered_at') is not None),
                    default=fallback)
 
     def record(seat, key, answers, size, at, order):
-        if key not in required or not start <= at < stop or at > now:
+        if key not in required.get(key[0], ()) or not start <= at < stop or at > now:
             return
         items = latest.setdefault(seat, {})
         stamp = (at, order)
@@ -222,23 +224,22 @@ def weekly_leaderboard(db, friday, zone, now, seat_limit, questions_per_stage):
         key = (5, 'random' if size == RANDOM_SIZE else 'mixed')
         record(exam['seat'], key, items, size, at, exam['rowid'])
 
-    rows = []
-    for seat, items in latest.items():
-        if not required.issubset(items):
-            continue
-        def average(keys):
-            return sum((items[key][1] for key in keys), Fraction(0)) / len(keys)
-        sentence = average(sentence_keys)
-        l5 = (sum(items[key][1] for key in l5_skills + exam_keys) + sentence) / 7
-        l6 = average(l6_skills)
-        score = (l5 + l6) / 2
-        if score >= LEADERBOARD_RATE:
-            rows.append(dict(seat=seat, l5=float(l5), l6=float(l6), score=float(score), exact=score))
-    rows.sort(key=lambda row: (-row['exact'], row['seat']))
-    previous = None
-    for index, row in enumerate(rows, 1):
-        if row['exact'] != previous:
-            rank = index
-        previous = row.pop('exact')
-        row['rank'] = rank
-    return rows
+    rankings = {}
+    for lesson, groups in sections.items():
+        scores = []
+        for seat, items in latest.items():
+            if not required[lesson].issubset(items):
+                continue
+            section_scores = [sum(items[key][1] for key in group) / len(group) for group in groups]
+            score = sum(section_scores) / len(section_scores)
+            if score >= LEADERBOARD_RATE:
+                scores.append((score, seat))
+        scores.sort(key=lambda item: (-item[0], item[1]))
+        rows, previous = [], None
+        for index, (score, seat) in enumerate(scores, 1):
+            if score != previous:
+                rank = index
+            rows.append(dict(seat=seat, score=float(score), rank=rank))
+            previous = score
+        rankings[lesson] = rows
+    return rankings

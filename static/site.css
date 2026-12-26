@@ -294,6 +294,9 @@ summary { cursor: pointer; font-weight: 750; }
 .leaderboard-heading h2 { margin: .15rem 0; }
 .leaderboard-date { margin: .25rem 0 .6rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .leaderboard-badge { border-radius: 2rem; padding: .4rem .8rem; background: #ffdf83; color: #654500; font-weight: 750; white-space: nowrap; }
+.leaderboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .9rem; }
+.leaderboard-course { min-width: 0; border: 1px solid var(--line); border-radius: .8rem; padding: .85rem; }
+.leaderboard-course h3 { margin-bottom: .4rem; }
 .leaderboard-table { width: 100%; border-collapse: separate; border-spacing: 0 .35rem; font-variant-numeric: tabular-nums; text-align: center; }
 .leaderboard-table thead { color: var(--muted); font-size: .86rem; }
 .leaderboard-table :is(td, th) { padding: .55rem .3rem; }

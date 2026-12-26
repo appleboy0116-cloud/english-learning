@@ -94,7 +94,7 @@
       <div class="leaderboard-heading">
         <div>
           <p class="eyebrow" lang="en">WEEKLY LEADERBOARD</p>
-          <h2 id="leaderboard-title">🏆 每週均衡學習排行榜</h2>
+          <h2 id="leaderboard-title">🏆 每週學習排行榜</h2>
           <p class="leaderboard-date" id="leaderboard-period">{{ leaderboard_period }}</p>
         </div>
         <span class="leaderboard-badge">入榜門檻 {{ leaderboard_rate }} 分</span>
@@ -106,10 +106,11 @@
         <h3>📋 排行榜公開標準</h3>
         <ul>
           <li>每期從週五 00:00 到下週五 00:00（台灣時間）。下週五零點起完成的測驗記入新一期，學生達標後排名自動更新。</li>
-          <li>必須完成兩課所有指定評分項目：L5 聽力、口說、閱讀、書寫、句型練習（五大題型）、綜合測驗與隨機測驗；L6 聽力、口說、閱讀、寫作。</li>
-          <li>L5 七項等權平均，其中句型練習取五大題型平均；L6 四項等權平均。每一題型只採計本週最後一次完成的成績，練習次數不額外加分。</li>
-          <li><strong>均衡學習總分＝L5 平均 × 50% ＋ L6 平均 × 50%；達 {{ leaderboard_rate }} 分以上（含）即可入榜。</strong> 逾時、跳過與未作答均為零分；未完成的個別練習不計，已作答且到時結算的綜合與隨機測驗仍計。</li>
-          <li>依均衡總分由高到低排序，同分並列；僅公布達標的學生座號，不含 13 號教師測試。</li>
+          <li><strong>完成該課指定項目，該課平均達 {{ leaderboard_rate }} 分（含）即可入榜。</strong> 兩課各自計分和排名。</li>
+          <li>Lesson 5 採計聽力、口說、閱讀、書寫、句型練習、綜合測驗與隨機測驗，七項等權平均。句型練習取五種題型的平均。</li>
+          <li>Lesson 6 採計聽力、口說、閱讀與寫作，四項等權平均。</li>
+          <li>每個項目採計本週最後一次完成的成績。逾時、跳過與未作答均為零分；已作答且到時結算的測驗也會納入。</li>
+          <li>依各課平均由高到低排序，同分並列。排名使用學生座號 1–12。</li>
         </ul>
       </div>
     </section>
